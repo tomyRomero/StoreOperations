@@ -68,3 +68,69 @@ jobs:
 
       - run: dotnet build --no-restore --configuration Release
       - run: dotnet test --no-build --configuration Release
+
+  e2e:
+    name: "Browser: the tests that need no Stripe key"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The tests sign in more often than the ten times a minute the API allows
+      RateLimits__Credentials__PermitLimit: 1000
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: api/global.json
+          cache: true
+          cache-dependency-path: api/**/packages.lock.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # For this run's database only, so there is no secret to store
+      - name: Make up a database password
+        run: |
+          password="Aa1$(openssl rand -hex 16)"
+          echo "STOREOPS_SQL_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "ConnectionStrings__Database=Server=localhost,14330;Database=StoreOps;User Id=sa;Password=$password;TrustServerCertificate=True" >> "$GITHUB_ENV"
+
+      # The image storage has no health check, so this waits until it answers
+      - name: Start SQL Server, image storage and the mail catcher
+        run: |
+          docker compose up -d --wait
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:9090
+
+      - name: Seed the store and start the API
+        working-directory: api
+        run: |
+          dotnet restore StoreOps.Api --locked-mode
+          dotnet run --project StoreOps.Api --no-restore -- seed
+          nohup dotnet run --project StoreOps.Api --no-build > "$RUNNER_TEMP/api.log" 2>&1 &
+
+      - name: Build and start the web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          nohup npm start -- --port 3200 > "$RUNNER_TEMP/web.log" 2>&1 &
+
+      - name: Wait for the store
+        run: |
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:3200/api/store ||
+            { cat "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/web.log"; exit 1; }
+
+      - name: Run the browser tests
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e -- --grep-invert @stripe
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
