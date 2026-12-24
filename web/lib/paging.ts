@@ -7,6 +7,25 @@ export function firstValue(value: string | string[] | undefined): string | undef
   return Array.isArray(value) ? value[0] : value;
 }
 
+// The most the API takes. Past it an edited address still shows a list or "not found", not an error page.
+const longestSearch = 100;
+const lastPage = 10_000;
+const largestId = 2_147_483_647;
+
+export function searchText(value: string | string[] | undefined): string {
+  return (firstValue(value) ?? "").trim().slice(0, longestSearch);
+}
+
+export function pageNumber(value: string | string[] | undefined): number {
+  const page = Number.parseInt(firstValue(value) ?? "1", 10);
+  return page >= 1 && page <= lastPage ? page : 1;
+}
+
+export function idIn(segment: string): number | null {
+  const id = Number(segment);
+  return Number.isInteger(id) && id > 0 && id <= largestId ? id : null;
+}
+
 // The same address on another page, keeping every other parameter. Page 1 has no ?page at all, so
 // there's one address for the first page.
 export function pageHref(pathname: string, params: SearchParams, page: number): string {
@@ -36,10 +55,10 @@ export function pageNumbers(page: number, totalPages: number): (number | "gap")[
   return result;
 }
 
-// "Showing 9–16 of 40"
+// "Showing 9 to 16 of 40"
 export function showingRange(page: number, pageSize: number, totalCount: number): string {
   if (totalCount === 0) return "Nothing to show";
   const first = (page - 1) * pageSize + 1;
   const last = Math.min(page * pageSize, totalCount);
-  return `Showing ${first}–${last} of ${totalCount}`;
+  return `Showing ${first} to ${last} of ${totalCount}`;
 }

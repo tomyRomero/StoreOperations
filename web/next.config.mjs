@@ -4,6 +4,25 @@ const apiUrl = process.env.API_URL ?? "http://localhost:5200";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Only the container image (Dockerfile) runs the standalone server. `npm start` serves the usual build.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+  // Pages also get a content policy, new with each request (proxy.ts). The API's answers pass through without
+  // these, so it sets its own (EdgeSecurity.cs).
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=()" },
+          // Browsers follow it only once they've reached the site over HTTPS, so it does nothing locally
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+        ],
+      },
+    ];
+  },
   // Addresses from the first version of the store (/adminorders, /adminaddproduct/3, /account/myaddresses)
   // redirect to their current pages. Query strings (filters, search) carry over.
   async redirects() {
@@ -30,8 +49,8 @@ const nextConfig = {
     return {
       // Every /api/* request goes to the .NET API, before Next looks at its own routes. The browser only
       // ever talks to this site, so the API's sign-in cookie just works and no cross-site setup is needed.
-      // Next passes the browser's X-Forwarded-For on unchanged: in production the proxy in front of Next
-      // must set it, or the API's per-visitor rate limits see every visitor as this server.
+      // Next passes X-Forwarded-For on unchanged: in production the proxy in front of Next must set it, because
+      // the API's rate limits count visitors by it.
       beforeFiles: [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }],
     };
   },

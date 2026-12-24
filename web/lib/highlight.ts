@@ -1,5 +1,5 @@
 // Splits text around the first place the query appears, ignoring case, so the match can be marked in
-// place: "Fine Brush" and "brush" give ["Fine ", "Brush", ""]. Null when it doesn't appear.
+// place: "Dipped mug" and "MUG" give ["Dipped ", "mug", ""]. Null when it doesn't appear.
 export function matchParts(text: string, query: string): [before: string, match: string, after: string] | null {
   const needle = query.trim().toLowerCase();
   if (!needle) return null;

@@ -6,69 +6,58 @@
   follows the color-scheme set on <html> below: the visitor's device setting, until they pick light or
   dark with the switch in the header, which the root layout then reads from the "theme" cookie.
   Components use the semantic names (bg-card, text-muted-foreground, border-input), never raw hex.
-  Contrast, light / dark, on the page background: foreground 18.3 / 18.2:1, muted-foreground 6.8 / 7.8:1,
+  Contrast, light / dark, on the page background: foreground 18.0 / 18.2:1, muted-foreground 6.8 / 8.3:1,
   faint 4.9 / 5.9:1, every status color at least 5:1, input borders and the focus ring at least 3:1.
 */
 :root {
   color-scheme: light dark;
 
   --background: light-dark(#f6f6f7, #09090b);
-  --foreground: light-dark(#0c0c12, #f4f4f5);
+  --foreground: light-dark(#0c0c12, #f5f5f6);
   --card: light-dark(#ffffff, #111114);
   --card-foreground: var(--foreground);
-  --popover: light-dark(#ffffff, #131316);
+  --popover: light-dark(#ffffff, #17171b);
   --popover-foreground: var(--foreground);
   --muted: light-dark(#f2f2f4, #18181c);
-  --muted-foreground: light-dark(#55555e, #a1a1aa);
-  --secondary: var(--muted);
-  --secondary-foreground: var(--foreground);
+  --muted-foreground: light-dark(#55555e, #a7a7b0);
 
   /* Hairlines between areas are decorative; a form field's border has to be seen, so it is 3:1 */
-  --border: light-dark(rgb(12 12 18 / 0.08), rgb(255 255 255 / 0.08));
+  --border: light-dark(rgb(12 12 18 / 0.1), rgb(255 255 255 / 0.1));
   --input: light-dark(#8a8a93, #6b6b74);
 
   /* Primary actions are ink on the page: near-black in light, near-white in dark */
   --primary: var(--foreground);
-  --primary-foreground: var(--background);
+  --primary-foreground: light-dark(#ffffff, #0c0c12);
 
   /* The text steps between foreground and muted: labels, then long-form reading text. Faint is the
      quietest text that still passes AA, for timestamps and hints; placeholders use muted-foreground. */
   --ink-2: light-dark(#3f3f46, #d4d4d8);
-  --ink-3: light-dark(#4b4b53, #b4b4bc);
   --faint: light-dark(#6b6b74, #8b8b94);
 
-  /* Surfaces beyond the card: sunk wells, a third step for chips and tracks, the row under the pointer */
-  --surface-sunk: light-dark(#fafafb, #0e0e11);
-  --surface-3: light-dark(#ebebee, #1e1e24);
-  --surface-hover: light-dark(#fbfbfc, #141418);
+  /* Surfaces beyond the card: a third step for chips and tracks */
+  --surface-3: light-dark(#ececef, #1c1c21);
   --chip: light-dark(#e4e4e7, #3f3f46);
+  /* Panels and labels that let what's behind them through, always with a blur */
+  --glass: light-dark(rgb(255 255 255 / 0.72), rgb(18 18 23 / 0.62));
   --scrim: light-dark(rgb(24 24 32 / 0.3), rgb(5 5 7 / 0.62));
-
-  /* The stage a product stands on: a soft gradient the cut-out photo floats over */
-  --stage-end: light-dark(#ffffff, #0e0e12);
-  --stage-blue: light-dark(#e6edff, #131a33);
-  --stage-violet: light-dark(#ede8ff, #1d1733);
 
   /* Cut-outs cast a real shadow, much lighter on a light page */
   --shadow: light-dark(rgb(0 0 0 / 0.23), rgb(0 0 0 / 0.6));
   --shadow-strong: light-dark(rgb(0 0 0 / 0.27), rgb(0 0 0 / 0.7));
 
-  /* The one interface accent: links, selected states, the chart line. Focus is the brand violet. */
+  /* The one interface accent: links, selected states, the chart line, focus */
   --accent: light-dark(#5b3fd9, #c9bcff);
-  --accent-foreground: light-dark(#ffffff, #09090b);
   --accent-subtle: light-dark(rgb(139 108 255 / 0.12), rgb(139 108 255 / 0.18));
   --accent-ink: light-dark(#4c33c2, #d9d0ff);
-  --ring: #8b6cff;
+  --ring: light-dark(#5b3fd9, #c9bcff);
 
-  /* Status colors, always with a label or an icon. Each solid fill has its own text color. Sale is the
-     brand pink for prices and deals; anything wrong or irreversible is destructive red. */
-  --sale: light-dark(#c8102e, #ff6b6b);
-  --sale-foreground: light-dark(#ffffff, #09090b);
-  --sale-subtle: light-dark(rgb(200 16 46 / 0.1), rgb(255 107 107 / 0.16));
+  /* Status colors, always with a label or an icon. Sale is for prices
+     and deals; anything wrong or irreversible is destructive red. */
+  --sale: light-dark(#c8102e, #ff7a7a);
+  --sale-subtle: light-dark(rgb(200 16 46 / 0.1), rgb(255 122 122 / 0.16));
   --success: light-dark(#047857, #6ee7b7);
-  --success-foreground: light-dark(#ffffff, #09090b);
   --success-subtle: light-dark(rgb(52 211 153 / 0.14), rgb(52 211 153 / 0.14));
-  --warning: light-dark(#8a5a00, #fde7a9);
+  --warning: light-dark(#8a5a00, #fcd98a);
   --warning-subtle: light-dark(rgb(255 197 61 / 0.18), rgb(255 197 61 / 0.14));
   --info: light-dark(#1d4ed8, #bfd8ff);
   --info-subtle: light-dark(rgb(61 139 255 / 0.12), rgb(61 139 255 / 0.16));
@@ -77,20 +66,17 @@
   --destructive-subtle: light-dark(rgb(220 38 38 / 0.1), rgb(248 113 113 / 0.14));
 
   /* The brand glows behind products, the logo and the hero. Decorative only, never text or meaning,
-     and the same in both modes. They burn a little softer on a light page. */
+     and the same in both modes. */
   --glow-pink: #ff4fa3;
   --glow-violet: #8b6cff;
   --glow-blue: #3d8bff;
   --glow-green: #34d399;
   --glow-amber: #ffc53d;
-  --glow-orange: #ff8a3d;
-  --glow-strength: 0.7;
+  /* How strong the light is that a product stands in (the product-light utility) */
+  --light-strength: 0.3;
   @variant dark {
-    --glow-strength: 1;
+    --light-strength: 0.46;
   }
-  --brand-text-1: light-dark(#d4247a, var(--glow-pink));
-  --brand-text-2: light-dark(#6d4df2, var(--glow-violet));
-  --brand-text-3: light-dark(#2563eb, var(--glow-blue));
 
   /* Form fields: roomy on the storefront (52px tall, 14px corners, 15px text from tablets up; phones get
      16px so iOS doesn't zoom in on focus). The console sets its own, compact ones below. */
@@ -98,8 +84,14 @@
   --field-radius: 14px;
   --field-text: 0.9375rem;
 
-  /* Buttons are pills on the storefront; the console keeps crisp 6px corners */
+  /* Buttons are pills on the storefront; the console sets its own */
   --button-radius: 9999px;
+  --button-height: 2.5rem;
+  --card-radius: 22px;
+  --stage-radius: 30px;
+
+  /* The height of the demo's bar where it stays in view, which is over the console */
+  --demo-bar: 0px;
 
   /* Headings' face; a theme can set its own */
   --display-face: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
@@ -107,56 +99,50 @@
 
 /*
   Atelier: warm paper and ink, serif headlines, no glows. Only the tokens change; the pages are the same.
-  The console keeps its own look whatever the store's theme. Contrast, light / dark, on the page:
+  The console keeps its own look whatever the store's theme, but for what it shows of the store (data-store-look).
+  Contrast, light / dark, on the page:
   foreground 14.0 / 13.7:1, muted-foreground 5.9 / 6.4:1, faint 4.7 / 4.8:1, accent 5.0 / 9.1:1,
   input borders 3.3 / 3.7:1.
 */
-:root[data-store-theme="atelier"]:not(:has([data-console])) {
+:root[data-store-theme="atelier"]:not(:has([data-console])),
+:root[data-store-theme="atelier"] [data-store-look] {
   --background: light-dark(#f4f0e8, #15130f);
   --foreground: light-dark(#1c1a16, #f1ebe1);
   --card: light-dark(#fbf9f5, #1c1a16);
   --popover: light-dark(#fbf9f5, #1f1c18);
   --muted: light-dark(#ece6db, #23201b);
   --muted-foreground: light-dark(#5c564c, #aaa294);
-  --border: light-dark(rgb(28 26 22 / 0.1), rgb(255 248 235 / 0.08));
+  --border: light-dark(rgb(28 26 22 / 0.16), rgb(255 248 235 / 0.14));
   --input: light-dark(#8b8478, #7a7364);
   --ink-2: light-dark(#3d3932, #dcd5c8);
-  --ink-3: light-dark(#4a453d, #bdb5a6);
   --faint: light-dark(#6b655a, #938b7c);
-  --surface-sunk: light-dark(#f8f5ef, #18160f);
   --surface-3: light-dark(#e6dfd2, #2a2620);
-  --surface-hover: light-dark(#f7f3ec, #1f1c17);
   --chip: light-dark(#ddd5c6, #3d382f);
-  --stage-end: light-dark(#fbf9f5, #1c1a16);
-  --stage-blue: light-dark(#ece5d8, #22201b);
-  --stage-violet: light-dark(#efe4d6, #26211b);
   --shadow: light-dark(rgb(60 40 20 / 0.18), rgb(0 0 0 / 0.55));
   --shadow-strong: light-dark(rgb(60 40 20 / 0.24), rgb(0 0 0 / 0.65));
   --accent: light-dark(#a1452b, #f0b49e);
   --accent-subtle: light-dark(rgb(161 69 43 / 0.1), rgb(240 180 158 / 0.14));
   --accent-ink: light-dark(#742c18, #f7cbb9);
   --ring: light-dark(#a1452b, #f0b49e);
+  --success: light-dark(#036647, #6ee7b7);
   --glow-pink: #c8613f;
   --glow-violet: #a1452b;
   --glow-blue: #5e7a5c;
-  --glow-strength: 0;
+  --light-strength: 0;
+  --glass: light-dark(rgb(251 249 245 / 0.8), rgb(28 26 22 / 0.72));
   --field-radius: 8px;
   --button-radius: 6px;
+  --card-radius: 4px;
+  --stage-radius: 4px;
   --display-face: var(--font-serif), Georgia, "Times New Roman", serif;
 }
 
-/* Instrument Serif has one weight: headlines are set in it at their regular weight, with the highlighted
-   words in italic, instead of a faked bold. Outside the layers, so it wins over the pages' utilities. */
-:root[data-store-theme="atelier"]:not(:has([data-console])) :is(h1, h2, h3) {
+/* Instrument Serif has one weight: headlines are set in it at their regular weight instead of a faked
+   bold. Outside the layers, so it wins over the pages' utilities. */
+:root[data-store-theme="atelier"]:not(:has([data-console])) :is(h1, h2, h3),
+:root[data-store-theme="atelier"] [data-store-look] h3 {
   font-weight: 400;
-  letter-spacing: -0.01em;
-}
-
-/* Highlighted words are the accent in italic, not a sweep of color */
-:root[data-store-theme="atelier"]:not(:has([data-console])) .text-brand-gradient {
-  background-image: none;
-  color: var(--accent);
-  font-style: italic;
+  letter-spacing: -0.02em;
 }
 
 :root[data-theme="light"] {
@@ -167,17 +153,48 @@
   color-scheme: dark;
 }
 
-/* The admin console: the StoreOps cobalt instead of the storefront's violet, light or dark like the
-   storefront (the same switch and cookie). Its accent text passes 4.5:1 on cards in both modes. */
+/* The admin console: cool grays and the StoreOps cobalt instead of the storefront's violet, whatever the
+   store's theme, light or dark like the storefront (the same switch and cookie). Contrast, light / dark, on
+   the page: foreground 17.5 / 17.5:1, muted-foreground 6.4 / 8.2:1; every status color at least 5:1 on its own
+   tint, the accent 5.6 / 7.5:1 on its. */
 :root:has([data-console]) {
-  --accent: light-dark(#2f4be0, #8fa4ff);
-  --accent-subtle: light-dark(#eef1ff, rgb(47 91 255 / 0.18));
-  --accent-ink: light-dark(#2440b8, #b4c2ff);
-  --ring: light-dark(#2f5bff, #7b93ff);
-  --field-height: 2.5rem;
-  --field-radius: 4px;
-  --field-text: 0.875rem;
-  --button-radius: 6px;
+  --background: light-dark(#f5f6f8, #0b0c0f);
+  --foreground: light-dark(#0e1016, #f2f3f6);
+  --card: light-dark(#ffffff, #13151a);
+  --popover: light-dark(#ffffff, #1b1e25);
+  --muted: light-dark(#eff0f4, #1b1e25);
+  --muted-foreground: light-dark(#565b68, #a3a8b5);
+  --border: light-dark(#e2e4ea, #262a33);
+  --surface-3: var(--muted);
+  --primary-foreground: light-dark(#ffffff, #0e1016);
+  --accent: light-dark(#2f4be0, #9db0ff);
+  --accent-subtle: light-dark(#eaedfd, #1c2342);
+  --accent-ink: var(--accent);
+  --ring: var(--accent);
+  /* A page's main action, the same blue in both modes, with white on it */
+  --action: #2f4be0;
+  --action-hover: #263fc4;
+  --success-subtle: light-dark(#dff5ec, #12312a);
+  --warning-subtle: light-dark(#fdf1d3, #362b10);
+  --destructive-subtle: light-dark(#fde7e7, #3b1a1d);
+  --info: light-dark(#1d4ed8, #a9c4ff);
+  --info-subtle: light-dark(#e4ecfe, #182648);
+  --field-height: 2.625rem;
+  --field-radius: 8px;
+  --field-text: 0.96875rem;
+  --button-radius: 8px;
+  --button-height: 2.375rem;
+  --card-radius: 14px;
+  @variant phone {
+    --field-height: 2.875rem;
+    --button-height: 2.75rem;
+  }
+  &:has([data-demo-bar]) {
+    --demo-bar: 2.25rem;
+    @variant phone {
+      --demo-bar: 0px;
+    }
+  }
 }
 
 /* For the rare style a token can't express, such as which icon the theme switch shows. Matches when
@@ -193,6 +210,11 @@
   }
 }
 
+/* The console's frame: a sidebar, a rail of icons where that would leave the page too narrow, and on a phone a
+   bar at the bottom */
+@custom-variant phone (@media (width < 821px));
+@custom-variant rail (@media (821px <= width <= 1000px));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -202,35 +224,27 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-ink-2: var(--ink-2);
-  --color-ink-3: var(--ink-3);
   --color-faint: var(--faint);
-  --color-surface-sunk: var(--surface-sunk);
   --color-surface-3: var(--surface-3);
-  --color-surface-hover: var(--surface-hover);
   --color-chip: var(--chip);
+  --color-glass: var(--glass);
   --color-scrim: var(--scrim);
-  --color-stage-end: var(--stage-end);
-  --color-stage-blue: var(--stage-blue);
-  --color-stage-violet: var(--stage-violet);
   --color-shadow: var(--shadow);
   --color-shadow-strong: var(--shadow-strong);
   --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
   --color-accent-subtle: var(--accent-subtle);
   --color-accent-ink: var(--accent-ink);
   --color-ring: var(--ring);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
   --color-sale: var(--sale);
-  --color-sale-foreground: var(--sale-foreground);
   --color-sale-subtle: var(--sale-subtle);
   --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
   --color-success-subtle: var(--success-subtle);
   --color-warning: var(--warning);
   --color-warning-subtle: var(--warning-subtle);
@@ -244,28 +258,28 @@
   --color-glow-blue: var(--glow-blue);
   --color-glow-green: var(--glow-green);
   --color-glow-amber: var(--glow-amber);
-  --color-glow-orange: var(--glow-orange);
 
   /* Set by next/font in app/fonts.ts. Headings follow --display-face, which a theme sets: Geist in
      Night Studio, Instrument Serif in Atelier. */
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--display-face);
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
 @theme {
-  /* Type scale: Geist throughout, headings at 600 with tight tracking that tightens as the size grows */
-  --text-display: clamp(2.75rem, 6vw, 5rem);
-  --text-display--line-height: 0.95;
-  --text-display--letter-spacing: -0.055em;
+  /* Type scale: Geist throughout, headlines at 600 with one tight tracking, and names, prices and buttons
+     at 540, between the two */
+  --font-weight-medium: 540;
+  --text-display: clamp(2.6875rem, 5.1vw, 4.75rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.045em;
   --text-display--font-weight: 600;
-  --text-h1: clamp(2.25rem, 4vw, 3rem);
-  --text-h1--line-height: 1;
-  --text-h1--letter-spacing: -0.05em;
+  --text-h1: clamp(2.5rem, 4.8vw, 4.25rem);
+  --text-h1--line-height: 1.02;
+  --text-h1--letter-spacing: -0.045em;
   --text-h1--font-weight: 600;
-  --text-h2: 1.875rem;
-  --text-h2--line-height: 1.1;
-  --text-h2--letter-spacing: -0.035em;
+  --text-h2: clamp(1.75rem, 2.9vw, 2.625rem);
+  --text-h2--line-height: 1.05;
+  --text-h2--letter-spacing: -0.045em;
   --text-h2--font-weight: 600;
   --text-h3: 1.375rem;
   --text-h3--line-height: 1.2;
@@ -274,44 +288,19 @@
   --text-h4: 1.125rem;
   --text-h4--line-height: 1.4;
   --text-h4--font-weight: 600;
-  --text-body-lg: 1.125rem;
-  --text-body-lg--line-height: 1.6;
 
-  /* Crisp shapes for the admin console: 4px for badges, inputs and chips, 6px for buttons and cards, 10px
-     for drawers and dialogs. The storefront is softer: 14px fields, 24px cards, 32px product stages,
-     and pill buttons. Fields and buttons follow --field-radius and --button-radius, so each side sets its own. */
+  /* Three steps for small things, and four that follow the tokens above, so the console and each theme set their
+     own: fields, buttons, cards and dialogs, and product stages */
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
   --radius-field: var(--field-radius);
   --radius-button: var(--button-radius);
-  --radius-card: 24px;
-  --radius-stage: 32px;
+  --radius-card: var(--card-radius);
+  --radius-stage: var(--stage-radius);
 
   /* Quick motion: 120ms hover, 200ms menus and toasts, 320ms drawers */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-
-  /* The hero's product drifts up and down; the in-stock dot sends out a ring */
-  --animate-float: float 8s ease-in-out infinite;
-  @keyframes float {
-    0%,
-    100% {
-      translate: 0 0;
-    }
-    50% {
-      translate: 0 -14px;
-    }
-  }
-  --animate-ring: ring 1.8s ease-out infinite;
-  @keyframes ring {
-    from {
-      box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55);
-    }
-    to {
-      box-shadow: 0 0 0 10px rgb(52 211 153 / 0);
-    }
-  }
 
   /* A just-added cart line glows in the accent's tint, then settles */
   --animate-highlight: highlight 2.4s var(--ease-standard);
@@ -325,10 +314,11 @@
   }
 }
 
-/* The brand's sweep through every glow: the logo mark, avatars, the hero's light */
-@utility bg-brand-sweep {
+/* The mark of a store without a logo: a ring swept through the brand's glows */
+@utility brand-ring {
+  border-radius: 9999px;
   background-image: conic-gradient(
-    from 200deg,
+    from 210deg,
     var(--glow-pink),
     var(--glow-violet),
     var(--glow-blue),
@@ -336,43 +326,83 @@
     var(--glow-amber),
     var(--glow-pink)
   );
+  mask-image: radial-gradient(closest-side, transparent 43%, #000 50%);
 }
 
-/* Display type swept through the glows. Light mode takes deeper stops (--brand-text-*) so even the pink
-   passes 4.4:1. */
-@utility text-brand-gradient {
-  background-image: linear-gradient(90deg, var(--brand-text-1) 0%, var(--brand-text-2) 45%, var(--brand-text-3) 100%);
-  background-clip: text;
-  color: transparent;
-}
-
-/* A faint 64px studio grid that fades out from the top middle, behind the home page's opening */
-@utility bg-studio-grid {
+/* The light a product stands in: a pool behind it in --light, and a thinner one on the floor under it, at
+   --floor. Nothing in a theme without glows. */
+@utility product-light {
   background-image:
-    linear-gradient(color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(60% 55% at 50% 20%, #000, transparent 75%);
+    radial-gradient(
+      46% 42% at 50% 50%,
+      color-mix(in oklab, var(--light) calc(var(--light-strength) * var(--light-gain, 1) * 100%), transparent),
+      transparent
+    ),
+    radial-gradient(
+      44% 9% at 50% var(--floor, 78%),
+      color-mix(in oklab, var(--light) calc(var(--light-strength) * var(--light-gain, 1) * 46%), transparent),
+      transparent
+    );
 }
 
-/* Under a main action: a faint halo and the violet studio glow */
-@utility shadow-glow {
-  box-shadow:
-    0 0 0 6px color-mix(in oklab, var(--foreground) 5%, transparent),
-    0 20px 50px color-mix(in oklab, var(--glow-violet) 30%, transparent);
+/* The brand's glows across the top of an order's panel, as strong as the light a product stands in */
+@utility panel-light {
+  background-origin: border-box;
+  background-image:
+    radial-gradient(40% 90% at 12% 0, color-mix(in oklab, var(--glow-pink) calc(var(--light-strength) * 64%), transparent), transparent),
+    radial-gradient(46% 100% at 52% 0, color-mix(in oklab, var(--glow-violet) calc(var(--light-strength) * 70%), transparent), transparent),
+    radial-gradient(44% 100% at 92% 0, color-mix(in oklab, var(--glow-blue) calc(var(--light-strength) * 70%), transparent), transparent);
 }
 
-/* The page width: 1280px, centered, with a 16 / 24 / 32px gutter */
+/* A row that scrolls sideways out to the screen's edges on phones, without a scrollbar */
+@utility edge-scroll {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  @media (width < 64rem) {
+    margin-inline: -1.25rem;
+    padding-inline: 1.25rem;
+    scroll-padding-inline: 1.25rem;
+  }
+}
+
+/* The bar behind the header, frosted. Over the home page's picture ([data-hero]) it comes in with the first
+   scroll; a browser that can't tie an animation to scrolling has it from the start. */
+@utility header-glass {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: color-mix(in oklab, var(--background) 78%, transparent);
+    backdrop-filter: blur(20px);
+  }
+  @supports (animation-timeline: scroll()) {
+    :root:has([data-hero]) &::before {
+      animation: fade-in linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 1.5rem;
+    }
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The page width: up to 1312px, centered, with a 20 / 32 / 64px gutter */
 @utility container {
   margin-inline: auto;
   width: 100%;
-  max-width: 80rem;
-  padding-inline: 1rem;
-  @media (width >= 40rem) {
-    padding-inline: 1.5rem;
-  }
+  max-width: 90rem;
+  padding-inline: 1.25rem;
   @media (width >= 64rem) {
     padding-inline: 2rem;
+  }
+  @media (width >= 75rem) {
+    padding-inline: 4rem;
   }
 }
 
@@ -401,12 +431,15 @@
   h2,
   h3 {
     font-family: var(--font-display);
+    text-wrap: balance;
   }
 
-  /* One visible focus ring for everything focusable: 2px violet with a 2px gap */
+  /* One visible focus ring for everything focusable: 3px in the accent with a 3px gap. What has no corners
+     of its own, like a text link, gets small ones. */
   :focus-visible {
-    outline: 2px solid var(--color-ring);
-    outline-offset: 2px;
+    border-radius: var(--radius-md);
+    outline: 3px solid var(--color-ring);
+    outline-offset: 3px;
   }
 
   ::selection {

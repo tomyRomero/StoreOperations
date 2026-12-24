@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressLines, addressOneLine, formatDate, formatDay, formatTimeAgo, returnsSummary, shippingSentence, shippingSummary } from "@/lib/format";
+import { addressLines, addressOneLine, formatDate, formatDay, formatMoment, matches, returnsSummary, shippingOffer, shippingSummary } from "@/lib/format";
 import type { PostalAddress } from "@/lib/api/types";
 
 describe("formatDate", () => {
@@ -12,19 +12,26 @@ describe("formatDate", () => {
   });
 });
 
-describe("formatTimeAgo", () => {
-  const now = new Date("2026-10-02T12:00:00Z");
+describe("formatMoment", () => {
+  // Thursday, 1 pm in New York
+  const now = new Date("2026-10-01T17:00:00Z");
 
   it.each([
-    ["2026-10-02T11:59:30Z", "just now"],
-    ["2026-10-02T11:59:00Z", "1 minute ago"],
-    ["2026-10-02T11:15:00Z", "45 minutes ago"],
-    ["2026-10-02T11:00:00Z", "1 hour ago"],
-    ["2026-10-01T13:00:00Z", "23 hours ago"],
-    ["2026-10-01T12:00:00Z", "1 day ago"],
-    ["2026-09-25T12:00:00Z", "7 days ago"],
+    ["2026-10-01T04:05:00Z", "Today, 12:05 am"],
+    ["2026-10-01T03:30:00Z", "Yesterday, 11:30 pm"],
+    ["2026-09-25T16:00:00Z", "Fri, 12:00 pm"],
+    ["2026-09-24T16:00:00Z", "Sep 24"],
+    ["2025-12-31T16:00:00Z", "Dec 31, 2025"],
   ])("%s reads %j", (utc, text) => {
-    expect(formatTimeAgo(utc, now)).toBe(text);
+    expect(formatMoment(utc, "America/New_York", now)).toBe(text);
+  });
+});
+
+describe("matches", () => {
+  it("agrees with how many there are", () => {
+    expect(matches(1, "product")).toBe("1 product matches");
+    expect(matches(0, "department")).toBe("0 departments match");
+    expect(matches(1482, "order")).toBe("1,482 orders match");
   });
 });
 
@@ -47,8 +54,8 @@ describe("addresses", () => {
   };
 
   it("lists the lines a label needs, skipping empty ones", () => {
-    expect(addressLines(full)).toEqual(["1 Main St", "Apt 4", "Springfield, IL 62701", "US"]);
-    expect(addressLines({ ...full, line2: null, state: null })).toEqual(["1 Main St", "Springfield, 62701", "US"]);
+    expect(addressLines(full)).toEqual(["1 Main St", "Apt 4", "Springfield, IL 62701"]);
+    expect(addressLines({ ...full, line2: null, state: null })).toEqual(["1 Main St", "Springfield, 62701"]);
   });
 
   it("fits on one line for a dropdown", () => {
@@ -58,8 +65,8 @@ describe("addresses", () => {
 
 describe("shippingSummary", () => {
   it("promises free shipping only when the store has a threshold", () => {
-    expect(shippingSummary({ shippingFlatRateCents: 1000, freeShippingThresholdCents: null })).toBe("$10.00 flat-rate shipping");
-    expect(shippingSummary({ shippingFlatRateCents: 1000, freeShippingThresholdCents: 15000 })).toBe("Free shipping on orders over $150.00");
+    expect(shippingSummary({ shippingFlatRateCents: 1000, freeShippingThresholdCents: null })).toBe("$10 flat-rate shipping");
+    expect(shippingSummary({ shippingFlatRateCents: 1000, freeShippingThresholdCents: 15000 })).toBe("Free shipping on orders from $150");
   });
 
   it("says free when the flat rate is zero", () => {
@@ -67,15 +74,14 @@ describe("shippingSummary", () => {
   });
 });
 
-describe("shippingSentence", () => {
+describe("shippingOffer", () => {
   it.each([
-    [1000, 7500, "Flat $10 shipping, and free over $75."],
-    [750, 5000, "Flat $7.50 shipping, and free over $50."],
-    [1000, null, "Flat $10 shipping on every order."],
-    [0, null, "Free shipping on every order."],
-    [1000, 0, "Free shipping on every order."],
-  ])("says a $%i flat rate and a %s threshold as one sentence", (flat, free, sentence) => {
-    expect(shippingSentence({ shippingFlatRateCents: flat, freeShippingThresholdCents: free })).toBe(sentence);
+    [800, 7500, "Free shipping from $75", "$8 on anything smaller."],
+    [750, null, "$7.50 shipping", "One price, however much you buy."],
+    [0, 7500, "Free shipping", "On every order, whatever its size."],
+    [800, 0, "Free shipping", "On every order, whatever its size."],
+  ])("offers a %i flat rate and a %s threshold as what they come to", (flat, free, title, text) => {
+    expect(shippingOffer({ shippingFlatRateCents: flat, freeShippingThresholdCents: free })).toEqual({ title, text });
   });
 });
 
@@ -83,7 +89,7 @@ describe("returnsSummary", () => {
   it.each([
     ["no_returns", null, "All sales are final"],
     ["exchanges", 30, "Exchanges within 30 days"],
-    ["refunds", 14, "Refunds within 14 days"],
+    ["refunds", 1, "Refunds within 1 day"],
   ] as const)("%s with %s days reads %j", (returnPolicy, returnWindowDays, text) => {
     expect(returnsSummary({ returnPolicy, returnWindowDays })).toBe(text);
   });

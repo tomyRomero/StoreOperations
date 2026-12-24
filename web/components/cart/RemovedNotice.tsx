@@ -1,24 +1,25 @@
 "use client";
 
+import { useId } from "react";
+import { lineTitle } from "@/lib/cart";
 import { useCart } from "./CartProvider";
 
-// "Removed Fine Brush. Undo", in the bag itself rather than a toast: a toast sits outside the bag
-// drawer, where nothing can be reached while the drawer is open
+// In the bag where the line was, not a toast: a toast sits outside the bag's panel, where nothing can be
+// reached while the panel is open. The button that removed the line is gone, so Undo takes the focus and
+// says what happened.
 export function RemovedNotice() {
   const { lastRemoved, undoRemove } = useCart();
+  const said = useId();
+  if (!lastRemoved) return null;
 
   return (
-    <div role="status" aria-live="polite">
-      {lastRemoved && (
-        <p className="flex items-center justify-between gap-3 rounded-[14px] border border-foreground/8 bg-foreground/5 px-3.5 py-3 text-sm">
-          <span className="min-w-0 truncate">
-            Removed <span className="font-semibold">{lastRemoved.name}</span>
-          </span>
-          <button type="button" onClick={() => void undoRemove()} className="shrink-0 font-semibold text-accent underline-offset-4 hover:underline">
-            Undo
-          </button>
-        </p>
-      )}
-    </div>
+    <p key={lastRemoved.line.variantId} className="flex items-center justify-between gap-4 py-3 text-[15px]">
+      <span id={said} className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
+        Removed {lineTitle(lastRemoved.line)}
+      </span>
+      <button type="button" autoFocus aria-describedby={said} onClick={() => void undoRemove()} className="shrink-0 py-1 font-medium underline underline-offset-3">
+        Undo
+      </button>
+    </p>
   );
 }

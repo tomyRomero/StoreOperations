@@ -8,6 +8,9 @@ export type OrderStatus = Schemas["OrderStatus"];
 
 export type Category = Schemas["CategoryResponse"];
 export type Product = Schemas["ProductResponse"];
+export type ProductDetail = Schemas["ProductDetailResponse"];
+export type Variant = Schemas["ProductVariantResponse"];
+export type FilterChoices = Schemas["ProductFiltersResponse"];
 export type ProductSort = Schemas["ProductSort"];
 
 export type Cart = Schemas["CartResponse"];
@@ -34,9 +37,11 @@ export type PaymentResult = Schemas["PaymentResult"];
 
 export type AdminOrderSummary = Schemas["AdminOrderSummaryResponse"];
 export type AdminOrder = Schemas["AdminOrderResponse"];
+export type OrderCounts = Record<OrderStatus, number>;
 export type AdminOrderSort = Schemas["AdminOrderSort"];
 export type AdminSettings = Schemas["StoreSettingsResponse"];
 export type AdminProduct = Schemas["AdminProductResponse"];
+export type AdminProductSummary = Schemas["AdminProductSummaryResponse"];
 export type AdminCategory = Schemas["AdminCategoryResponse"];
 export type ProductStatus = Schemas["ProductStatus"];
 export type AdminProductSort = Schemas["AdminProductSort"];

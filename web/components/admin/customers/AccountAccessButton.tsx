@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { UserCheck, UserX } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +18,10 @@ import { toast } from "@/components/ui/use-toast";
 import { api } from "@/lib/api/browser";
 import { problemMessage } from "@/lib/api/problems";
 import type { AdminCustomer } from "@/lib/api/types";
+import { personName } from "@/lib/format";
+import { keepFocus } from "../keep-focus";
+
+const kept = keepFocus("access");
 
 // Disabling stops sign-in and ends the customer's open sessions; enabling lets them back in.
 // Admin accounts are changed on the server only, so they get no button.
@@ -27,6 +30,7 @@ export function AccountAccessButton({ customer }: { customer: AdminCustomer }) {
   const [busy, setBusy] = useState(false);
 
   if (customer.isAdmin) return null;
+  const name = personName(customer.username);
 
   const change = async () => {
     setBusy(true);
@@ -40,14 +44,13 @@ export function AccountAccessButton({ customer }: { customer: AdminCustomer }) {
       toast({ variant: "destructive", title: "Couldn't change the account", description: problemMessage(error) });
       return;
     }
-    toast({ variant: "success", title: customer.isDisabled ? `${customer.username} can sign in again` : `${customer.username} is disabled` });
+    toast({ variant: "success", title: `${name} ${customer.isDisabled ? "can sign in again" : "is disabled"}` });
     router.refresh();
   };
 
   if (customer.isDisabled) {
     return (
-      <Button loading={busy} onClick={() => void change()}>
-        <UserCheck aria-hidden />
+      <Button ref={kept} loading={busy} onClick={() => void change()}>
         Enable account
       </Button>
     );
@@ -56,14 +59,13 @@ export function AccountAccessButton({ customer }: { customer: AdminCustomer }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" loading={busy}>
-          <UserX aria-hidden />
+        <Button ref={kept} variant="outline" loading={busy}>
           Disable account
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Disable {customer.username}?</AlertDialogTitle>
+          <AlertDialogTitle>Disable {name}?</AlertDialogTitle>
           <AlertDialogDescription>
             They&apos;re signed out everywhere and can&apos;t sign in until you enable the account again. Their orders and addresses stay as they are.
           </AlertDialogDescription>

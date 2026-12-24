@@ -96,10 +96,11 @@ function FormControl(props: React.ComponentProps<typeof Slot>) {
   );
 }
 
+// Shown last in its FormItem, so a fault stands right under the field
 function FormDescription({ className, ...props }: React.ComponentProps<"p">) {
   const { formDescriptionId } = useFormField();
 
-  return <p id={formDescriptionId} className={cn("text-sm text-muted-foreground", className)} {...props} />;
+  return <p id={formDescriptionId} className={cn("order-1 text-sm text-muted-foreground", className)} {...props} />;
 }
 
 function FormMessage({ className, children, ...props }: React.ComponentProps<"p">) {

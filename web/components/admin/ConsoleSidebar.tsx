@@ -4,26 +4,23 @@ import { AdminNav } from "./AdminNav";
 import { AdminUserMenu } from "./AdminUserMenu";
 import { StoreCard } from "./StoreCard";
 
-export type ConsoleProps = {
-  storeName: string;
-  payments: "live" | "test" | "off";
-  // Paid orders not shipped yet
-  toShip: number;
-};
-
-export function ConsoleSidebar({ storeName, payments, toShip, onNavigate }: ConsoleProps & { onNavigate?: () => void }) {
+// Beside every console page from tablets up, down to its icons where the page needs the room
+export function ConsoleSidebar({ storeName, toShip }: { storeName: string; toShip: number }) {
   return (
-    <div className="flex h-full flex-col gap-3.5">
-      <Link href="/admin" onClick={onNavigate} className="flex w-fit items-center gap-2.5 rounded-lg px-1.5 py-0.5">
-        <StoreOpsMark />
-        <span className="text-[15px] font-semibold tracking-[-0.01em]">StoreOps</span>
-        <span className="sr-only">, console home</span>
-      </Link>
-      <StoreCard storeName={storeName} payments={payments} />
-      <div className="-mx-1 flex-1 overflow-y-auto px-1 pt-1">
-        <AdminNav toShip={toShip} onNavigate={onNavigate} />
+    <aside className="border-r phone:hidden">
+      <div className="sticky top-(--demo-bar) flex h-[calc(100vh-var(--demo-bar))] flex-col px-3.5 py-4.5 rail:px-2.75">
+        <Link href="/admin" className="mb-3 flex w-fit items-center gap-2.5 rounded-lg px-2.5 py-1 rail:mx-auto rail:px-0">
+          <StoreOpsMark />
+          <span className="text-base font-semibold tracking-[-0.02em] rail:sr-only">StoreOps</span>
+          <span className="sr-only">, console home</span>
+        </Link>
+        <StoreCard storeName={storeName} />
+        {/* Room for the focus ring, which a box that scrolls would cut off */}
+        <div className="-mx-1.5 my-2 min-h-0 flex-1 overflow-y-auto p-1.5">
+          <AdminNav toShip={toShip} />
+        </div>
+        <AdminUserMenu />
       </div>
-      <AdminUserMenu />
-    </div>
+    </aside>
   );
 }

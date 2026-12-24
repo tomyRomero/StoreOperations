@@ -24,6 +24,13 @@ export function problemMessage(problem: unknown): string {
   return known.detail ?? "Something went wrong. Please try again.";
 }
 
+// The toast for a change that didn't come back as made. When the answer got lost, nobody knows whether it was.
+export function failedChange(title: string, problem: unknown, ifLost = "It may have been made. Reload the page to check before you try again.") {
+  return asProblem(problem)
+    ? { variant: "destructive" as const, title, description: problemMessage(problem) }
+    : { variant: "destructive" as const, title: "We can't tell if it went through", description: ifLost };
+}
+
 // The first message for each field, for react-hook-form's setError
 export function fieldErrors(problem: unknown): Record<string, string> {
   const errors = asProblem(problem)?.errors ?? {};

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { found, required } from "../api/answers";
 import { serverApi } from "../api/server";
 import type { AccountRole, AdminCustomer, AdminCustomerSort } from "../api/types";
 
@@ -9,16 +10,14 @@ export type AdminCustomerFilter = { search?: string; role?: AccountRole; sort?: 
 
 export const adminCustomersPageSize = 20;
 
-// One page of accounts (newest first unless sorted otherwise), or null when the API can't answer
+// One page of accounts (newest first unless sorted otherwise)
 export async function getAdminCustomers({ search, role, sort, page = 1 }: AdminCustomerFilter) {
-  const { data } = await serverApi().GET("/api/admin/customers", {
+  return required(serverApi().GET("/api/admin/customers", {
     params: { query: { search: search || undefined, role, sort, page, pageSize: adminCustomersPageSize } },
-  });
-  return data ?? null;
+  }));
 }
 
 // An account with its addresses, latest orders and how much it has spent
 export async function getAdminCustomer(id: number): Promise<AdminCustomer | null> {
-  const { data } = await serverApi().GET("/api/admin/customers/{id}", { params: { path: { id } } });
-  return data ?? null;
+  return found(serverApi().GET("/api/admin/customers/{id}", { params: { path: { id } } }));
 }

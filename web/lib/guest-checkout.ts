@@ -14,7 +14,8 @@ export function readGuestDetails(): GuestDetails | null {
   return parse(stored());
 }
 
-export function saveGuestDetails(details: GuestDetails) {
+// Null once they have paid
+export function saveGuestDetails(details: GuestDetails | null) {
   inMemory = JSON.stringify(details);
   try {
     sessionStorage.setItem(storageKey, inMemory);

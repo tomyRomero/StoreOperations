@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
-import { BulkBar, SelectBox, useSelection } from "@/components/admin/list/selection";
+import { BulkBar, focusList, SelectBox, useSelection } from "@/components/admin/list/selection";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,11 +17,9 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/use-toast";
 import { api } from "@/lib/api/browser";
-import { problemMessage } from "@/lib/api/problems";
+import { failedChange } from "@/lib/api/problems";
 import type { Subscriber } from "@/lib/api/types";
-import { formatDate } from "@/lib/format";
-
-const plural = (n: number) => `${n} ${n === 1 ? "subscriber" : "subscribers"}`;
+import { formatDate, plural } from "@/lib/format";
 
 // One page of subscribers. Removing someone deletes their address: the store keeps no list of who left.
 export function SubscribersTable({ subscribers, timeZone }: { subscribers: Subscriber[]; timeZone: string }) {
@@ -39,55 +36,58 @@ export function SubscribersTable({ subscribers, timeZone }: { subscribers: Subsc
     setConfirming(false);
 
     if (!data) {
-      toast({ variant: "destructive", title: "Couldn't remove the subscribers", description: problemMessage(error) });
+      toast(failedChange("Couldn't remove the subscribers", error));
       return;
     }
-    toast({ variant: "success", title: `${plural(data.removed)} removed` });
+    toast({ variant: "success", title: `${plural(data.removed, "subscriber")} removed` });
     selection.clear();
     router.refresh();
   };
 
   return (
-    <div className="grid gap-3">
-      <BulkBar count={selection.selected.length} noun={["subscriber", "subscribers"]} onClear={selection.clear}>
-        <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
-          <Trash2 aria-hidden />
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-13">
+              <SelectBox label="Select all subscribers on this page" checked={selection.all} indeterminate={selection.some} onChange={selection.toggleAll} />
+            </TableHead>
+            <TableHead>Email</TableHead>
+            <TableHead>Subscribed</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {subscribers.map((subscriber) => {
+            const selected = selection.isSelected(subscriber.id);
+            return (
+              <TableRow key={subscriber.id} data-state={selected ? "selected" : undefined}>
+                <TableCell className="phone:row-span-2">
+                  <SelectBox label={`Select ${subscriber.email}`} checked={selected} onChange={() => selection.toggle(subscriber.id)} />
+                </TableCell>
+                <TableCell className="font-medium [overflow-wrap:anywhere] phone:col-span-2">{subscriber.email}</TableCell>
+                <TableCell className="whitespace-nowrap text-muted-foreground phone:col-start-2 phone:text-sm">{formatDate(subscriber.subscribedAtUtc, timeZone)}</TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+
+      <BulkBar selection={selection} noun="subscriber">
+        <Button variant="outline" onClick={() => setConfirming(true)}>
           Remove
         </Button>
       </BulkBar>
 
-      <div className="min-w-0 overflow-clip rounded-xl border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10">
-                <SelectBox label="Select all subscribers on this page" checked={selection.all} indeterminate={selection.some} onChange={selection.toggleAll} />
-              </TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Subscribed</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {subscribers.map((subscriber) => {
-              const selected = selection.isSelected(subscriber.id);
-              return (
-                <TableRow key={subscriber.id} data-state={selected ? "selected" : undefined}>
-                  <TableCell>
-                    <SelectBox label={`Select ${subscriber.email}`} checked={selected} onChange={() => selection.toggle(subscriber.id)} />
-                  </TableCell>
-                  <TableCell className="max-w-64 truncate font-semibold">{subscriber.email}</TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(subscriber.subscribedAtUtc, timeZone)}</TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
-
       <AlertDialog open={confirming} onOpenChange={(open) => !working && setConfirming(open)}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            if (chosen.length > 0) return;
+            event.preventDefault();
+            focusList();
+          }}
+        >
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove {plural(chosen.length)}?</AlertDialogTitle>
+            <AlertDialogTitle>Remove {plural(chosen.length, "subscriber")}?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="grid gap-2">
                 <p>They won&apos;t get any more newsletters, and their addresses are deleted from the list.</p>
@@ -110,6 +110,6 @@ export function SubscribersTable({ subscribers, timeZone }: { subscribers: Subsc
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

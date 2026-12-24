@@ -4,16 +4,16 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
-import * as z from "zod";
+import * as z from "@/lib/validation/zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, CircleCheck } from "lucide-react";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Button } from "../ui/button";
 import { api } from "@/lib/api/browser";
 import { fieldErrors, problemMessage, type ApiProblem } from "@/lib/api/problems";
 import { newPassword } from "@/lib/validation/password";
 import { FormAlert } from "./FormAlert";
-import { PasswordChecklist, PasswordInput } from "./PasswordInput";
+import { FormHeading } from "./FormHeading";
+import { PasswordChecklist, PasswordInput, PasswordsMatch } from "./PasswordInput";
 
 const FormSchema = z
   .object({
@@ -58,25 +58,21 @@ export function ResetPasswordForm() {
 
   if (!userId || !token) {
     return (
-      <FormAlert>
-        This link is incomplete. Copy the whole link from the email, or{" "}
-        <Link href="/forgot-password" className="underline underline-offset-3">
+      <FormHeading title="This link is incomplete">
+        Copy the whole link from the email, or{" "}
+        <Link href="/forgot-password" className="font-medium text-foreground underline underline-offset-3">
           ask for a new one
         </Link>
         .
-      </FormAlert>
+      </FormHeading>
     );
   }
 
   if (done) {
     return (
-      <div role="status" className="grid justify-items-start gap-4 rounded-[28px] border bg-card p-7">
-        <span className="grid size-12 place-items-center rounded-full bg-success-subtle text-success">
-          <CircleCheck className="size-6" aria-hidden />
-        </span>
-        <h2 className="font-sans text-[26px] font-semibold tracking-[-0.03em]">Password changed</h2>
-        <p className="text-muted-foreground">You&apos;ve been signed out everywhere. Sign in with your new password.</p>
-        <Button asChild size="pill" className="mt-1 shadow-glow">
+      <div role="status" className="grid justify-items-start gap-6">
+        <FormHeading title="Password changed">You&apos;ve been signed out everywhere. Sign in with your new password.</FormHeading>
+        <Button asChild size="pill">
           <Link href="/sign-in">Sign in</Link>
         </Button>
       </div>
@@ -85,6 +81,7 @@ export function ResetPasswordForm() {
 
   return (
     <div className="grid gap-6">
+      <FormHeading title="Choose a new password">Pick one you don&apos;t use anywhere else. Setting it signs you out everywhere.</FormHeading>
       {refusal && (
         <FormAlert>
           {refusal.message}
@@ -99,7 +96,7 @@ export function ResetPasswordForm() {
         </FormAlert>
       )}
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
           <FormField
             control={form.control}
             name="newPassword"
@@ -109,8 +106,8 @@ export function ResetPasswordForm() {
                 <FormControl>
                   <PasswordInput autoComplete="new-password" {...field} />
                 </FormControl>
-                <PasswordChecklist value={typed} />
                 <FormMessage />
+                <PasswordChecklist value={typed} />
               </FormItem>
             )}
           />
@@ -123,19 +120,12 @@ export function ResetPasswordForm() {
                 <FormControl>
                   <PasswordInput autoComplete="new-password" {...field} />
                 </FormControl>
-                <p role="status" className="text-[13px] text-success">
-                  {again && again === typed && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Check className="size-3.5" strokeWidth={3} aria-hidden />
-                      Matches
-                    </span>
-                  )}
-                </p>
                 <FormMessage />
+                <PasswordsMatch value={typed} again={again} />
               </FormItem>
             )}
           />
-          <Button type="submit" size="pill" className="mt-1 w-full shadow-glow" loading={form.formState.isSubmitting}>
+          <Button type="submit" size="pill" className="mt-1 w-full" loading={form.formState.isSubmitting}>
             Set new password
           </Button>
         </form>

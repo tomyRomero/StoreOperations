@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // End-to-end tests: real browsers against the whole store running locally. The API (seeded with the demo
-// store), this app, Mailpit and the Stripe CLI's webhook relay must be running first; see the README.
+// store) and this app must be running first; see the README. Tests tagged @mail read what Mailpit caught, and those
+// tagged @stripe pay with a test card, so they need Stripe's test keys and the CLI's webhook relay too.
 // The tests share one database, so they run one at a time.
 export default defineConfig({
   testDir: "./tests/e2e",

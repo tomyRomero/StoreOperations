@@ -271,6 +271,63 @@
         }
       }
     },
+    "/api/admin/orders/counts": {
+      "get": {
+        "tags": [
+          "AdminOrders"
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatusCount"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatusCount"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatusCount"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/orders/{orderNumber}": {
       "get": {
         "tags": [
@@ -1684,17 +1741,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CategoryRequest"
+                "$ref": "#/components/schemas/UpdateCategoryRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/CategoryRequest"
+                "$ref": "#/components/schemas/UpdateCategoryRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/CategoryRequest"
+                "$ref": "#/components/schemas/UpdateCategoryRequest"
               }
             }
           },
@@ -1828,17 +1885,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/PagedOfAdminProductResponse"
+                  "$ref": "#/components/schemas/PagedOfAdminProductSummaryResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PagedOfAdminProductResponse"
+                  "$ref": "#/components/schemas/PagedOfAdminProductSummaryResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PagedOfAdminProductResponse"
+                  "$ref": "#/components/schemas/PagedOfAdminProductSummaryResponse"
                 }
               }
             }
@@ -1886,6 +1943,69 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminProductResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/products/counts": {
+      "get": {
+        "tags": [
+          "AdminProducts"
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "minLength": 0,
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "stock",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/StockLevel"
+            }
+          },
+          {
+            "name": "onDeal",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductCountsResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductCountsResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductCountsResponse"
                 }
               }
             }
@@ -1987,104 +2107,6 @@
           },
           "required": true
         },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminProductResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminProductResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminProductResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/admin/products/{id}/deal": {
-      "put": {
-        "tags": [
-          "AdminProducts"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DealRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DealRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/DealRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminProductResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminProductResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminProductResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "AdminProducts"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -2294,6 +2316,28 @@
             }
           },
           {
+            "name": "option",
+            "in": "query",
+            "schema": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "fact",
+            "in": "query",
+            "schema": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
             "name": "search",
             "in": "query",
             "schema": {
@@ -2391,6 +2435,48 @@
         }
       }
     },
+    "/api/products/filters": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFiltersResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFiltersResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductFiltersResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/products/{id}": {
       "get": {
         "tags": [
@@ -2413,17 +2499,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProductResponse"
+                  "$ref": "#/components/schemas/ProductDetailResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProductResponse"
+                  "$ref": "#/components/schemas/ProductDetailResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProductResponse"
+                  "$ref": "#/components/schemas/ProductDetailResponse"
                 }
               }
             }
@@ -2609,14 +2695,14 @@
         }
       }
     },
-    "/api/cart/items/{productId}": {
+    "/api/cart/items/{variantId}": {
       "put": {
         "tags": [
           "Cart"
         ],
         "parameters": [
           {
-            "name": "productId",
+            "name": "variantId",
             "in": "path",
             "required": true,
             "schema": {
@@ -2674,7 +2760,7 @@
         ],
         "parameters": [
           {
-            "name": "productId",
+            "name": "variantId",
             "in": "path",
             "required": true,
             "schema": {
@@ -3594,6 +3680,8 @@
             ]
           },
           "countryCode": {
+            "maxLength": 2,
+            "minLength": 0,
             "pattern": "^[A-Za-z]{2}$",
             "type": "string"
           }
@@ -3654,11 +3742,11 @@
       },
       "AddToCartRequest": {
         "required": [
-          "productId"
+          "variantId"
         ],
         "type": "object",
         "properties": {
-          "productId": {
+          "variantId": {
             "maximum": 2147483647,
             "minimum": 1,
             "type": "integer",
@@ -3676,10 +3764,13 @@
         "required": [
           "id",
           "name",
+          "line",
           "imageKey",
           "imageUrl",
+          "facts",
           "productCount",
-          "canDelete"
+          "canDelete",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -3690,11 +3781,23 @@
           "name": {
             "type": "string"
           },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "imageKey": {
             "type": "string"
           },
           "imageUrl": {
             "type": "string"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "productCount": {
             "type": "integer",
@@ -3702,6 +3805,10 @@
           },
           "canDelete": {
             "type": "boolean"
+          },
+          "rowVersion": {
+            "type": "string",
+            "format": "byte"
           }
         }
       },
@@ -3815,13 +3922,16 @@
           "nextStatuses",
           "placedAtUtc",
           "customerId",
-          "customerName",
+          "username",
           "customerEmail",
           "lines",
           "subtotalCents",
           "shippingCents",
           "taxCents",
           "totalCents",
+          "refundedCents",
+          "refundPending",
+          "disputedCents",
           "shipTo",
           "carrier",
           "trackingNumber",
@@ -3856,8 +3966,11 @@
             ],
             "format": "int32"
           },
-          "customerName": {
-            "type": "string"
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "customerEmail": {
             "type": "string"
@@ -3881,6 +3994,17 @@
             "format": "int32"
           },
           "totalCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundedCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundPending": {
+            "type": "boolean"
+          },
+          "disputedCents": {
             "type": "integer",
             "format": "int32"
           },
@@ -3976,10 +4100,13 @@
           "nextStatuses",
           "placedAtUtc",
           "customerName",
-          "customerEmail",
-          "isGuest",
           "itemCount",
-          "totalCents"
+          "lineCount",
+          "photos",
+          "totalCents",
+          "refundedCents",
+          "disputedCents",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -4002,19 +4129,68 @@
           "customerName": {
             "type": "string"
           },
-          "customerEmail": {
-            "type": "string"
-          },
-          "isGuest": {
-            "type": "boolean"
-          },
           "itemCount": {
             "type": "integer",
             "format": "int32"
           },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderPhotoResponse"
+            }
+          },
           "totalCents": {
             "type": "integer",
             "format": "int32"
+          },
+          "refundedCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "disputedCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rowVersion": {
+            "type": "string",
+            "format": "byte"
+          }
+        }
+      },
+      "AdminPhotoResponse": {
+        "required": [
+          "imageKey",
+          "imageUrl",
+          "altText",
+          "light",
+          "isCutOut"
+        ],
+        "type": "object",
+        "properties": {
+          "imageKey": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "altText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "light": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
           }
         }
       },
@@ -4022,17 +4198,16 @@
         "required": [
           "id",
           "name",
+          "summary",
           "description",
           "categoryId",
           "categoryName",
-          "priceCents",
-          "compareAtPriceCents",
           "dealDescription",
-          "stock",
-          "imageKey",
-          "imageUrl",
-          "createdAtUtc",
-          "updatedAtUtc",
+          "options",
+          "variants",
+          "photos",
+          "facts",
+          "soldIn30Days",
           "archivedAtUtc",
           "rowVersion"
         ],
@@ -4045,6 +4220,12 @@
           "name": {
             "type": "string"
           },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "description": {
             "type": "string"
           },
@@ -4055,40 +4236,39 @@
           "categoryName": {
             "type": "string"
           },
-          "priceCents": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "compareAtPriceCents": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
           "dealDescription": {
             "type": [
               "null",
               "string"
             ]
           },
-          "stock": {
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOptionResponse"
+            }
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminVariantResponse"
+            }
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPhotoResponse"
+            }
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFactResponse"
+            }
+          },
+          "soldIn30Days": {
             "type": "integer",
             "format": "int32"
-          },
-          "imageKey": {
-            "type": "string"
-          },
-          "imageUrl": {
-            "type": "string"
-          },
-          "createdAtUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAtUtc": {
-            "type": "string",
-            "format": "date-time"
           },
           "archivedAtUtc": {
             "type": [
@@ -4111,9 +4291,153 @@
           "price_desc",
           "stock",
           "stock_desc",
-          "created",
-          "created_desc"
+          "sold",
+          "sold_desc"
         ]
+      },
+      "AdminProductSummaryResponse": {
+        "required": [
+          "id",
+          "name",
+          "categoryId",
+          "categoryName",
+          "priceCents",
+          "maxPriceCents",
+          "compareAtPriceCents",
+          "onDeal",
+          "stock",
+          "variantCount",
+          "lowVariantCount",
+          "soldOutVariantCount",
+          "soldIn30Days",
+          "imageUrl",
+          "isCutOut",
+          "archivedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "priceCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPriceCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "compareAtPriceCents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "onDeal": {
+            "type": "boolean"
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "variantCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lowVariantCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "soldOutVariantCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "soldIn30Days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "isCutOut": {
+            "type": "boolean"
+          },
+          "archivedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminVariantResponse": {
+        "required": [
+          "id",
+          "values",
+          "code",
+          "priceCents",
+          "compareAtPriceCents",
+          "stock",
+          "imageKey",
+          "rowVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priceCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "compareAtPriceCents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "imageKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rowVersion": {
+            "type": "string",
+            "format": "byte"
+          }
+        }
       },
       "BulkFailureOfint": {
         "required": [
@@ -4159,17 +4483,17 @@
       },
       "BulkOrderStatusRequest": {
         "required": [
-          "orderNumbers",
+          "orders",
           "status"
         ],
         "type": "object",
         "properties": {
-          "orderNumbers": {
+          "orders": {
             "maxItems": 100,
             "minItems": 1,
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/OpenedOrder"
             }
           },
           "status": {
@@ -4249,12 +4573,12 @@
       },
       "CartLineRequest": {
         "required": [
-          "productId",
+          "variantId",
           "quantity"
         ],
         "type": "object",
         "properties": {
-          "productId": {
+          "variantId": {
             "maximum": 2147483647,
             "minimum": 1,
             "type": "integer",
@@ -4270,11 +4594,15 @@
       },
       "CartLineResponse": {
         "required": [
+          "variantId",
           "productId",
           "name",
+          "variantName",
           "priceCents",
           "compareAtPriceCents",
           "imageUrl",
+          "light",
+          "isCutOut",
           "quantity",
           "stock",
           "lineTotalCents",
@@ -4282,11 +4610,18 @@
         ],
         "type": "object",
         "properties": {
+          "variantId": {
+            "type": "integer",
+            "format": "int32"
+          },
           "productId": {
             "type": "integer",
             "format": "int32"
           },
           "name": {
+            "type": "string"
+          },
+          "variantName": {
             "type": "string"
           },
           "priceCents": {
@@ -4302,6 +4637,15 @@
           },
           "imageUrl": {
             "type": "string"
+          },
+          "light": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
           },
           "quantity": {
             "type": "integer",
@@ -4373,7 +4717,8 @@
       "CategoryRequest": {
         "required": [
           "name",
-          "imageKey"
+          "imageKey",
+          "facts"
         ],
         "type": "object",
         "properties": {
@@ -4382,10 +4727,25 @@
             "minLength": 0,
             "type": "string"
           },
+          "line": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "imageKey": {
             "maxLength": 300,
             "minLength": 0,
             "type": "string"
+          },
+          "facts": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4393,7 +4753,10 @@
         "required": [
           "id",
           "name",
-          "imageUrl"
+          "line",
+          "imageUrl",
+          "productCount",
+          "fromPriceCents"
         ],
         "type": "object",
         "properties": {
@@ -4404,8 +4767,25 @@
           "name": {
             "type": "string"
           },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "imageUrl": {
             "type": "string"
+          },
+          "productCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fromPriceCents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -4430,20 +4810,31 @@
       },
       "CheckoutLineResponse": {
         "required": [
+          "variantId",
           "productId",
           "name",
+          "variantName",
           "unitPriceCents",
           "quantity",
           "lineTotalCents",
-          "imageUrl"
+          "imageUrl",
+          "light",
+          "isCutOut"
         ],
         "type": "object",
         "properties": {
+          "variantId": {
+            "type": "integer",
+            "format": "int32"
+          },
           "productId": {
             "type": "integer",
             "format": "int32"
           },
           "name": {
+            "type": "string"
+          },
+          "variantName": {
             "type": "string"
           },
           "unitPriceCents": {
@@ -4460,6 +4851,15 @@
           },
           "imageUrl": {
             "type": "string"
+          },
+          "light": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
           }
         }
       },
@@ -4514,7 +4914,8 @@
         "required": [
           "result",
           "orderNumber",
-          "orderToken"
+          "orderToken",
+          "variantIds"
         ],
         "type": "object",
         "properties": {
@@ -4532,6 +4933,13 @@
               "null",
               "string"
             ]
+          },
+          "variantIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },
@@ -4611,7 +5019,8 @@
         "required": [
           "date",
           "revenueCents",
-          "orders"
+          "orders",
+          "previousRevenueCents"
         ],
         "type": "object",
         "properties": {
@@ -4626,6 +5035,10 @@
           "orders": {
             "type": "integer",
             "format": "int32"
+          },
+          "previousRevenueCents": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4634,9 +5047,7 @@
           "revenueCents",
           "orders",
           "averageOrderCents",
-          "newCustomers",
-          "toShip",
-          "lowStock"
+          "newCustomers"
         ],
         "type": "object",
         "properties": {
@@ -4651,14 +5062,6 @@
           },
           "newCustomers": {
             "$ref": "#/components/schemas/Comparison"
-          },
-          "toShip": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "lowStock": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       },
@@ -4669,9 +5072,7 @@
           "timeZoneId",
           "kpis",
           "revenueByDay",
-          "ordersByStatus",
-          "topProducts",
-          "lowStockProducts"
+          "topProducts"
         ],
         "type": "object",
         "properties": {
@@ -4695,45 +5096,80 @@
               "$ref": "#/components/schemas/DailyRevenue"
             }
           },
-          "ordersByStatus": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StatusCount"
-            }
-          },
           "topProducts": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TopProduct"
             }
+          }
+        }
+      },
+      "DemoResponse": {
+        "required": [
+          "shopperEmail",
+          "shopperAddress"
+        ],
+        "type": "object",
+        "properties": {
+          "shopperEmail": {
+            "type": "string"
           },
-          "lowStockProducts": {
+          "shopperAddress": {
+            "$ref": "#/components/schemas/PostalAddress"
+          }
+        }
+      },
+      "FactFilterResponse": {
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LowStockProduct"
+              "$ref": "#/components/schemas/FactFilterValueResponse"
             }
           }
         }
       },
-      "DealRequest": {
+      "FactFilterValueResponse": {
         "required": [
-          "dealPriceCents"
+          "name",
+          "count"
         ],
         "type": "object",
         "properties": {
-          "dealPriceCents": {
-            "maximum": 10000000,
-            "minimum": 1,
+          "name": {
+            "type": "string"
+          },
+          "count": {
             "type": "integer",
             "format": "int32"
-          },
-          "description": {
-            "maxLength": 200,
+          }
+        }
+      },
+      "FactRequest": {
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 40,
             "minLength": 0,
-            "type": [
-              "null",
-              "string"
-            ]
+            "pattern": "^[^:]*$",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": "string"
           }
         }
       },
@@ -4819,6 +5255,7 @@
           "categories",
           "deals",
           "new_in",
+          "under_price",
           "newsletter"
         ]
       },
@@ -4843,27 +5280,6 @@
             "maxLength": 128,
             "minLength": 0,
             "type": "string"
-          }
-        }
-      },
-      "LowStockProduct": {
-        "required": [
-          "productId",
-          "name",
-          "stock"
-        ],
-        "type": "object",
-        "properties": {
-          "productId": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "name": {
-            "type": "string"
-          },
-          "stock": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       },
@@ -4919,6 +5335,8 @@
             ]
           },
           "countryCode": {
+            "maxLength": 2,
+            "minLength": 0,
             "pattern": "^[A-Za-z]{2}$",
             "type": "string"
           }
@@ -4955,22 +5373,139 @@
           }
         }
       },
-      "OrderLineResponse": {
+      "OpenedOrder": {
         "required": [
-          "productId",
-          "name",
-          "unitPriceCents",
-          "quantity",
-          "lineTotalCents",
-          "imageUrl"
+          "orderNumber",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
+          "orderNumber": {
+            "maxLength": 20,
+            "minLength": 0,
+            "type": "string"
+          },
+          "rowVersion": {
+            "maxLength": 8,
+            "minLength": 8,
+            "type": "string",
+            "format": "byte"
+          }
+        }
+      },
+      "OptionFilterResponse": {
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionFilterValueResponse"
+            }
+          }
+        }
+      },
+      "OptionFilterValueResponse": {
+        "required": [
+          "name",
+          "swatch",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "swatch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OptionRequest": {
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 40,
+            "minLength": 0,
+            "pattern": "^[^:]*$",
+            "type": "string"
+          },
+          "values": {
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionValueRequest"
+            }
+          }
+        }
+      },
+      "OptionValueRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": "string"
+          },
+          "swatch": {
+            "maxLength": 7,
+            "minLength": 0,
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "OrderLineResponse": {
+        "required": [
+          "variantId",
+          "productId",
+          "name",
+          "variantName",
+          "unitPriceCents",
+          "quantity",
+          "lineTotalCents",
+          "imageUrl",
+          "light",
+          "isCutOut"
+        ],
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "integer",
+            "format": "int32"
+          },
           "productId": {
             "type": "integer",
             "format": "int32"
           },
           "name": {
+            "type": "string"
+          },
+          "variantName": {
             "type": "string"
           },
           "unitPriceCents": {
@@ -4987,6 +5522,30 @@
           },
           "imageUrl": {
             "type": "string"
+          },
+          "light": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OrderPhotoResponse": {
+        "required": [
+          "imageUrl",
+          "isCutOut"
+        ],
+        "type": "object",
+        "properties": {
+          "imageUrl": {
+            "type": "string"
+          },
+          "isCutOut": {
+            "type": "boolean"
           }
         }
       },
@@ -5000,6 +5559,7 @@
           "shippingCents",
           "taxCents",
           "totalCents",
+          "refundedCents",
           "shipTo",
           "carrier",
           "trackingNumber",
@@ -5038,6 +5598,10 @@
             "format": "int32"
           },
           "totalCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refundedCents": {
             "type": "integer",
             "format": "int32"
           },
@@ -5120,7 +5684,9 @@
           "placedAtUtc",
           "itemCount",
           "totalCents",
-          "imageUrl"
+          "imageUrl",
+          "light",
+          "isCutOut"
         ],
         "type": "object",
         "properties": {
@@ -5147,6 +5713,15 @@
               "null",
               "string"
             ]
+          },
+          "light": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
           }
         }
       },
@@ -5252,7 +5827,7 @@
           }
         }
       },
-      "PagedOfAdminProductResponse": {
+      "PagedOfAdminProductSummaryResponse": {
         "required": [
           "items",
           "page",
@@ -5265,7 +5840,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AdminProductResponse"
+              "$ref": "#/components/schemas/AdminProductSummaryResponse"
             }
           },
           "page": {
@@ -5396,6 +5971,39 @@
           "failed"
         ]
       },
+      "PhotoRequest": {
+        "required": [
+          "imageKey"
+        ],
+        "type": "object",
+        "properties": {
+          "imageKey": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "altText": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "light": {
+            "maxLength": 7,
+            "minLength": 0,
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
+          }
+        }
+      },
       "PostalAddress": {
         "required": [
           "recipientName",
@@ -5437,6 +6045,23 @@
           },
           "countryCode": {
             "type": "string"
+          }
+        }
+      },
+      "PriceFilterResponse": {
+        "required": [
+          "maxCents",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "maxCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -5511,64 +6136,55 @@
           }
         }
       },
-      "ProductRequest": {
+      "ProductCountsResponse": {
         "required": [
-          "name",
-          "description",
-          "categoryId",
-          "priceCents",
-          "stock",
-          "imageKey"
+          "active",
+          "archived",
+          "low",
+          "soldOut"
         ],
         "type": "object",
         "properties": {
-          "name": {
-            "maxLength": 120,
-            "minLength": 0,
-            "type": "string"
-          },
-          "description": {
-            "maxLength": 2000,
-            "minLength": 0,
-            "type": "string"
-          },
-          "categoryId": {
-            "maximum": 2147483647,
-            "minimum": 1,
+          "active": {
             "type": "integer",
             "format": "int32"
           },
-          "priceCents": {
-            "maximum": 10000000,
-            "minimum": 1,
+          "archived": {
             "type": "integer",
             "format": "int32"
           },
-          "stock": {
-            "maximum": 100000,
-            "minimum": 0,
+          "low": {
             "type": "integer",
             "format": "int32"
           },
-          "imageKey": {
-            "maxLength": 300,
-            "minLength": 0,
-            "type": "string"
+          "soldOut": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
-      "ProductResponse": {
+      "ProductDetailResponse": {
         "required": [
           "id",
           "name",
+          "summary",
           "description",
           "priceCents",
+          "maxPriceCents",
           "compareAtPriceCents",
+          "onDeal",
           "dealDescription",
           "stock",
           "categoryId",
           "categoryName",
-          "imageUrl"
+          "imageUrl",
+          "light",
+          "isCutOut",
+          "options",
+          "variantId",
+          "variants",
+          "photos",
+          "facts"
         ],
         "type": "object",
         "properties": {
@@ -5579,10 +6195,20 @@
           "name": {
             "type": "string"
           },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "description": {
             "type": "string"
           },
           "priceCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPriceCents": {
             "type": "integer",
             "format": "int32"
           },
@@ -5592,6 +6218,9 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "onDeal": {
+            "type": "boolean"
           },
           "dealDescription": {
             "type": [
@@ -5612,6 +6241,330 @@
           },
           "imageUrl": {
             "type": "string"
+          },
+          "light": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOptionResponse"
+            }
+          },
+          "variantId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductVariantResponse"
+            }
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductPhotoResponse"
+            }
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFactResponse"
+            }
+          }
+        }
+      },
+      "ProductFactResponse": {
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductFiltersResponse": {
+        "required": [
+          "options",
+          "facts",
+          "prices"
+        ],
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionFilterResponse"
+            }
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactFilterResponse"
+            }
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceFilterResponse"
+            }
+          }
+        }
+      },
+      "ProductOptionResponse": {
+        "required": [
+          "name",
+          "values"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOptionValueResponse"
+            }
+          }
+        }
+      },
+      "ProductOptionValueResponse": {
+        "required": [
+          "name",
+          "swatch"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "swatch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProductPhotoResponse": {
+        "required": [
+          "imageUrl",
+          "altText",
+          "light",
+          "isCutOut"
+        ],
+        "type": "object",
+        "properties": {
+          "imageUrl": {
+            "type": "string"
+          },
+          "altText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "light": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProductRequest": {
+        "required": [
+          "name",
+          "description",
+          "categoryId",
+          "options",
+          "variants",
+          "photos",
+          "facts"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "categoryId": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          },
+          "dealDescription": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "options": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionRequest"
+            }
+          },
+          "variants": {
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariantRequest"
+            }
+          },
+          "photos": {
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoRequest"
+            }
+          },
+          "facts": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactRequest"
+            }
+          }
+        }
+      },
+      "ProductResponse": {
+        "required": [
+          "id",
+          "name",
+          "summary",
+          "description",
+          "priceCents",
+          "maxPriceCents",
+          "compareAtPriceCents",
+          "onDeal",
+          "dealDescription",
+          "stock",
+          "categoryId",
+          "categoryName",
+          "imageUrl",
+          "light",
+          "isCutOut",
+          "options",
+          "variantId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "priceCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxPriceCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "compareAtPriceCents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "onDeal": {
+            "type": "boolean"
+          },
+          "dealDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoryId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "light": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCutOut": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOptionResponse"
+            }
+          },
+          "variantId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -5630,19 +6583,65 @@
           "all"
         ]
       },
+      "ProductVariantResponse": {
+        "required": [
+          "id",
+          "values",
+          "priceCents",
+          "compareAtPriceCents",
+          "stock",
+          "imageUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priceCents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "compareAtPriceCents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "stock": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "imageUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PublicStoreSettingsResponse": {
         "required": [
           "storeName",
           "supportEmail",
           "shippingFlatRateCents",
           "freeShippingThresholdCents",
+          "dispatchDays",
           "returnPolicy",
           "returnWindowDays",
           "returnPolicyNote",
           "lowStockThreshold",
           "timeZoneId",
           "guestCheckout",
-          "storefront"
+          "storefront",
+          "demo"
         ],
         "type": "object",
         "properties": {
@@ -5665,6 +6664,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "dispatchDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int16"
           },
           "returnPolicy": {
             "$ref": "#/components/schemas/ReturnPolicy"
@@ -5694,6 +6700,16 @@
           },
           "storefront": {
             "$ref": "#/components/schemas/StorefrontResponse"
+          },
+          "demo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DemoResponse"
+              }
+            ]
           }
         }
       },
@@ -5889,6 +6905,7 @@
           "in_stock",
           "low",
           "sold_out",
+          "restock",
           null
         ]
       },
@@ -5905,7 +6922,12 @@
           "heroHighlight",
           "heroText",
           "heroButtonLabel",
+          "heroImageUrl",
+          "heroImageDarkUrl",
+          "heroTallImageUrl",
+          "heroTallImageDarkUrl",
           "homeSections",
+          "underPriceCents",
           "aboutText",
           "contactPhone",
           "contactAddress",
@@ -5970,11 +6992,42 @@
               "string"
             ]
           },
+          "heroImageUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroImageDarkUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroTallImageUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroTallImageDarkUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "homeSections": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HomeSection"
             }
+          },
+          "underPriceCents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "aboutText": {
             "type": [
@@ -6003,6 +7056,10 @@
         "required": [
           "storeName",
           "logoImageKey",
+          "heroImageKey",
+          "heroImageDarkKey",
+          "heroTallImageKey",
+          "heroTallImageDarkKey",
           "storefront",
           "updatedAtUtc",
           "rowVersion"
@@ -6013,6 +7070,30 @@
             "type": "string"
           },
           "logoImageKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroImageKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroImageDarkKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroTallImageKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroTallImageDarkKey": {
             "type": [
               "null",
               "string"
@@ -6042,6 +7123,7 @@
           "supportEmail",
           "shippingFlatRateCents",
           "freeShippingThresholdCents",
+          "dispatchDays",
           "returnPolicy",
           "returnWindowDays",
           "returnPolicyNote",
@@ -6070,6 +7152,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "dispatchDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int16"
           },
           "returnPolicy": {
             "$ref": "#/components/schemas/ReturnPolicy"
@@ -6148,6 +7237,8 @@
         "required": [
           "productId",
           "name",
+          "imageUrl",
+          "isCutOut",
           "quantity",
           "revenueCents"
         ],
@@ -6160,6 +7251,12 @@
           "name": {
             "type": "string"
           },
+          "imageUrl": {
+            "type": "string"
+          },
+          "isCutOut": {
+            "type": "boolean"
+          },
           "quantity": {
             "type": "integer",
             "format": "int32"
@@ -6167,6 +7264,48 @@
           "revenueCents": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "UpdateCategoryRequest": {
+        "required": [
+          "rowVersion",
+          "name",
+          "imageKey",
+          "facts"
+        ],
+        "type": "object",
+        "properties": {
+          "rowVersion": {
+            "maxLength": 8,
+            "minLength": 8,
+            "type": "string",
+            "format": "byte"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string"
+          },
+          "line": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageKey": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "facts": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -6191,7 +7330,7 @@
             ]
           },
           "trackingNumber": {
-            "maxLength": 100,
+            "maxLength": 50,
             "minLength": 0,
             "type": [
               "null",
@@ -6236,9 +7375,10 @@
           "name",
           "description",
           "categoryId",
-          "priceCents",
-          "stock",
-          "imageKey"
+          "options",
+          "variants",
+          "photos",
+          "facts"
         ],
         "type": "object",
         "properties": {
@@ -6253,6 +7393,14 @@
             "minLength": 0,
             "type": "string"
           },
+          "summary": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "description": {
             "maxLength": 2000,
             "minLength": 0,
@@ -6264,22 +7412,43 @@
             "type": "integer",
             "format": "int32"
           },
-          "priceCents": {
-            "maximum": 10000000,
-            "minimum": 1,
-            "type": "integer",
-            "format": "int32"
-          },
-          "stock": {
-            "maximum": 100000,
-            "minimum": 0,
-            "type": "integer",
-            "format": "int32"
-          },
-          "imageKey": {
-            "maxLength": 300,
+          "dealDescription": {
+            "maxLength": 200,
             "minLength": 0,
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "options": {
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionRequest"
+            }
+          },
+          "variants": {
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariantRequest"
+            }
+          },
+          "photos": {
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoRequest"
+            }
+          },
+          "facts": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactRequest"
+            }
           }
         }
       },
@@ -6327,6 +7496,8 @@
             ]
           },
           "accentColor": {
+            "maxLength": 7,
+            "minLength": 0,
             "pattern": "^#[0-9A-Fa-f]{6}$",
             "type": [
               "null",
@@ -6375,12 +7546,53 @@
               "string"
             ]
           },
+          "heroImageKey": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroImageDarkKey": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroTallImageKey": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "heroTallImageDarkKey": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "homeSections": {
-            "maxItems": 4,
+            "maxItems": 5,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HomeSection"
             }
+          },
+          "underPriceCents": {
+            "maximum": 10000000,
+            "minimum": 1,
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "aboutText": {
             "maxLength": 4000,
@@ -6489,6 +7701,15 @@
             ],
             "format": "int32"
           },
+          "dispatchDays": {
+            "maximum": 30,
+            "minimum": 0,
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int16"
+          },
           "returnPolicy": {
             "$ref": "#/components/schemas/ReturnPolicy"
           },
@@ -6546,6 +7767,77 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "VariantRequest": {
+        "required": [
+          "values",
+          "priceCents",
+          "stock"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "code": {
+            "maxLength": 40,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priceCents": {
+            "maximum": 10000000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32"
+          },
+          "compareAtPriceCents": {
+            "maximum": 10000000,
+            "minimum": 1,
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "stock": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int32"
+          },
+          "imageKey": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rowVersion": {
+            "maxLength": 8,
+            "minLength": 8,
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "byte"
           }
         }
       }

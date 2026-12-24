@@ -1,34 +1,42 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
-import { AdminMobileNav } from "./AdminMobileNav";
+import { StoreLink } from "@/components/shared/StoreLink";
+import { useStoreBrand } from "@/components/StoreBrandProvider";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { sectionLabel } from "./AdminNav";
-import type { ConsoleProps } from "./ConsoleSidebar";
+import { formActionsId } from "./FormActions";
 
-export function ConsoleTopbar(props: ConsoleProps) {
-  const pathname = usePathname();
+// Test keys take no real money, and without keys nobody can pay
+export type Payments = "live" | "test" | "off";
+
+const paymentNotes = {
+  test: { long: "Stripe is in test mode", short: "Test mode" },
+  off: { long: "Payments are off", short: "Payments off" },
+};
+
+// A phone has room for a form's buttons or for these two, not for both
+const besideForm = "phone:group-has-data-saves/bar:hidden";
+
+export function ConsoleTopbar({ payments }: { payments: Payments }) {
+  const { isDemo } = useStoreBrand();
+  const note = payments === "live" ? null : paymentNotes[payments];
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-xl sm:px-6 lg:px-10">
-      <AdminMobileNav {...props} />
-      <p className="text-sm font-semibold">{sectionLabel(pathname)}</p>
-      <div className="ml-auto flex items-center gap-2">
-        {props.payments === "test" && (
-          <p className="inline-flex h-7 items-center gap-2 rounded-full border border-warning/30 bg-warning-subtle px-3 text-xs font-medium text-warning">
-            <span aria-hidden className="size-1.5 rounded-full bg-warning" />
-            <span className="max-sm:hidden">Stripe is in test mode</span>
-            <span className="sm:hidden">Test mode</span>
-          </p>
-        )}
-        <ThemeToggle className="size-9 justify-center rounded-lg border text-ink-2 hover:bg-foreground/5 hover:text-foreground [&_svg]:size-4" />
-        <Link href="/" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors hover:bg-foreground/5 max-sm:hidden">
-          View store
-          <ArrowUpRight className="size-3.5" aria-hidden />
-        </Link>
-      </div>
+    <header className="group/bar sticky top-(--demo-bar) z-30 flex h-15.5 items-center gap-2.5 border-b bg-background/88 px-9 backdrop-blur-[14px] max-[1180px]:px-6 phone:h-14 phone:px-4">
+      <p className="mr-auto truncate font-medium phone:hidden">{sectionLabel(usePathname())}</p>
+      {note && (
+        <p className={cn("whitespace-nowrap rounded-full bg-warning-subtle px-2.75 py-1.25 text-sm/5 font-medium text-warning phone:mr-auto", besideForm)}>
+          <span className="phone:hidden">{note.long}</span>
+          <span className="hidden phone:inline">{note.short}</span>
+        </p>
+      )}
+      <ThemeToggle className={cn(buttonVariants({ variant: "outline", size: "icon" }), "phone:ml-auto [&_svg]:size-4.5", besideForm)} />
+      {/* On a phone the demo's bar has the same link right above */}
+      <StoreLink className={cn(buttonVariants({ variant: "outline" }), besideForm, isDemo && "phone:hidden")}>{isDemo ? "Open the store" : "View store"}</StoreLink>
+      <div id={formActionsId} className="contents" />
     </header>
   );
 }

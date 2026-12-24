@@ -1,23 +1,39 @@
 import { ProductThumb } from "@/components/products/ProductThumb";
-import { formatMoney } from "@/lib/money";
-import { stateName } from "@/lib/us-states";
+import { formatMoney, formatMoneyBrief } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
-type Line = { productId: number; name: string; quantity: number; lineTotalCents: number; imageUrl: string };
+type Line = {
+  variantId: number;
+  name: string;
+  variantName: string;
+  quantity: number;
+  lineTotalCents: number;
+  imageUrl: string;
+  light: string | null;
+  isCutOut: boolean;
+  // Why it won't be bought after all. It's shown grayed, and is in none of the sums.
+  gone?: string;
+};
 
-type Totals = { subtotalCents: number; shippingCents: number; taxCents: number; totalCents: number };
-
-// Prices come from the quote or the order, never from the bag
-export function OrderLines({ lines }: { lines: Line[] }) {
+// What was, or is about to be, bought. `compact` is for the summary beside checkout.
+export function OrderLines({ lines, compact = false }: { lines: Line[]; compact?: boolean }) {
   return (
-    <ul className="grid gap-3.5">
+    <ul className="divide-y border-b">
       {lines.map((line) => (
-        <li key={line.productId} className="grid grid-cols-[60px_minmax(0,1fr)_auto] items-center gap-3.5">
-          <ProductThumb productId={line.productId} imageUrl={line.imageUrl} sizes="60px" className="size-15 rounded-[14px]" />
-          <span className="grid min-w-0 gap-0.5">
-            <span className="truncate text-sm font-semibold">{line.name}</span>
-            <span className="text-xs text-muted-foreground">Qty {line.quantity}</span>
-          </span>
-          <span className="font-mono text-sm font-medium tabular-nums">{formatMoney(line.lineTotalCents)}</span>
+        <li key={line.variantId} className={cn("flex gap-4", compact ? "py-3" : "py-4")}>
+          <ProductThumb
+            imageUrl={line.imageUrl}
+            light={line.light}
+            isCutOut={line.isCutOut}
+            sizes={compact ? "68px" : "92px"}
+            className={cn(compact ? "size-17 rounded-field" : "size-23 rounded-[min(var(--card-radius),18px)]", line.gone && "opacity-50")}
+          />
+          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <p className="font-medium">{line.name}</p>
+            {line.gone && <p className="text-[15px] font-medium text-warning">{line.gone}</p>}
+            <p className="text-[15px] text-muted-foreground">{line.variantName ? `${line.variantName}, quantity ${line.quantity}` : `Quantity ${line.quantity}`}</p>
+          </div>
+          <p className={cn("font-medium tabular-nums", line.gone && "text-muted-foreground")}>{formatMoneyBrief(line.lineTotalCents)}</p>
         </li>
       ))}
     </ul>
@@ -25,34 +41,34 @@ export function OrderLines({ lines }: { lines: Line[] }) {
 }
 
 type TotalsProps = {
-  totals: Totals;
-  // The ship-to state, which the tax is for: "Tax (Illinois)"
-  state?: string | null;
+  // Tax waits for the address, so the bag has none yet
+  totals: { subtotalCents: number; shippingCents: number; taxCents?: number; totalCents: number; refundedCents?: number };
   // "Total" before paying, "Paid" after
   totalLabel?: string;
 };
 
-// Subtotal, shipping, tax and the total, as the API worked them out
-export function OrderTotals({ totals, state, totalLabel = "Total" }: TotalsProps) {
-  const taxLabel = state ? `Tax (${stateName(state)})` : "Tax";
+// The sums of a bag, a quote or an order
+export function OrderTotals({ totals, totalLabel = "Total" }: TotalsProps) {
+  const { subtotalCents, shippingCents, taxCents, totalCents, refundedCents = 0 } = totals;
   return (
-    <dl className="grid gap-2.5 border-t border-foreground/8 pt-4 text-sm">
-      {(
-        [
-          ["Subtotal", totals.subtotalCents],
-          ["Shipping", totals.shippingCents],
-          [taxLabel, totals.taxCents],
-        ] as const
-      ).map(([label, cents]) => (
-        <div key={label} className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="font-mono tabular-nums">{cents === 0 && label === "Shipping" ? "Free" : formatMoney(cents)}</dd>
-        </div>
-      ))}
-      <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-foreground/8 pt-3.5">
-        <dt className="text-[15px] font-semibold">{totalLabel}</dt>
-        <dd className="font-mono text-[24px] font-semibold tabular-nums">{formatMoney(totals.totalCents)}</dd>
+    <dl className="grid gap-2 tabular-nums">
+      <Sum label="Items">{formatMoney(subtotalCents)}</Sum>
+      <Sum label="Shipping">{shippingCents === 0 ? "Free" : formatMoney(shippingCents)}</Sum>
+      {taxCents !== undefined && <Sum label="Tax">{formatMoney(taxCents)}</Sum>}
+      <div className="flex items-baseline justify-between gap-4 pt-2 text-[19px] font-semibold">
+        <dt>{taxCents === undefined ? `${totalLabel} before tax` : totalLabel}</dt>
+        <dd>{formatMoney(totalCents)}</dd>
       </div>
+      {refundedCents > 0 && <Sum label="Refunded">{formatMoney(refundedCents)}</Sum>}
     </dl>
+  );
+}
+
+function Sum({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-semibold">{children}</dd>
+    </div>
   );
 }

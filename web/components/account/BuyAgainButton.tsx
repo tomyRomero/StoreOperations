@@ -1,31 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCcw } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/use-toast";
 import type { OrderLine } from "@/lib/api/types";
+import { lineTitle } from "@/lib/cart";
 
 // Adds an order's items to the bag again, in the same quantities. Lines that can't be bought now (sold
-// out, fewer left, no longer sold) each get their own message, and the rest are still added.
+// out, fewer left, no longer sold) are named together, and the rest are still added.
 export function BuyAgainButton({ lines }: { lines: OrderLine[] }) {
   const cart = useCart();
   const [adding, setAdding] = useState(false);
 
   const buyAgain = async (button: HTMLButtonElement) => {
     setAdding(true);
-    let added = 0;
+    const refused: OrderLine[] = [];
     for (const line of lines) {
-      if (await cart.add(line.productId, line.quantity)) added++;
+      if (!(await cart.add(line.variantId, line.quantity, true))) refused.push(line);
     }
     setAdding(false);
-    if (added > 0) cart.openCart(undefined, button);
+    if (refused.length > 0) toast({ title: "Couldn't add everything to your bag", description: `Not added: ${refused.map(lineTitle).join("; ")}`, variant: "destructive" });
+    if (refused.length < lines.length) cart.openCart(undefined, button);
   };
 
+  if (!cart.canShop) return null;
+
   return (
-    <Button size="lg" variant="secondary" loading={adding} onClick={(event) => void buyAgain(event.currentTarget)}>
-      <RotateCcw aria-hidden />
-      Buy again
+    <Button size="pill" variant="glass" loading={adding} onClick={(event) => void buyAgain(event.currentTarget)}>
+      Buy it again
     </Button>
   );
 }

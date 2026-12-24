@@ -24,7 +24,7 @@ export function SortableHead({ label, column, sort, href, className }: Props) {
       <Link
         href={href}
         scroll={false}
-        className={cn("-mx-1 inline-flex items-center gap-1 rounded-sm px-1 py-0.5 hover:text-foreground", direction !== "none" && "text-foreground")}
+        className={cn("inline-flex h-7.5 items-center gap-1.25 hover:text-foreground", direction !== "none" && "text-foreground")}
       >
         {label}
         <Icon className={cn("size-3.5", direction === "none" && "opacity-50")} aria-hidden />

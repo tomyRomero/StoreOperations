@@ -1,3 +1,5 @@
-// The site's public address, for what has to be absolute: link previews (Open Graph images) and the
-// structured data search engines read. Locally it's the dev server.
-export const siteUrl = new URL(process.env.SITE_URL ?? "http://localhost:3200");
+// The site's public address, for link previews and what search engines read. A live store that hasn't set it
+// goes without: a guess would send search engines elsewhere.
+const address = process.env.SITE_URL || (process.env.NODE_ENV === "production" ? undefined : "http://localhost:3200");
+
+export const siteUrl = address ? new URL(address) : undefined;

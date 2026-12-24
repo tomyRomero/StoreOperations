@@ -1,25 +1,27 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ProductRow } from "@/components/home/ProductRow";
-import { FreeShippingMeter } from "@/components/cart/FreeShippingMeter";
+import { ProductNotes } from "@/components/products/ProductNotes";
+import { ProductOptions } from "@/components/products/ProductOptions";
+import { ProductPrice } from "@/components/products/ProductPrice";
 import { ProductPurchase } from "@/components/products/ProductPurchase";
 import { ProductShowcase } from "@/components/products/ProductShowcase";
-import type { Product, StoreSettings } from "@/lib/api/types";
-import { getProduct, getRelatedProducts, getStoreSettings } from "@/lib/data/catalog";
-import { glowFor } from "@/lib/glow";
-import { formatMoney, formatMoneyBrief } from "@/lib/money";
+import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
+import { optional } from "@/lib/api/answers";
+import type { ProductDetail } from "@/lib/api/types";
+import { getProduct, getProducts, getRelatedProducts, getStoreSettings } from "@/lib/data/catalog";
+import { idIn } from "@/lib/paging";
 import { siteUrl } from "@/lib/site";
+import { paragraphs } from "@/lib/storefront";
 import { cn } from "@/lib/utils";
 
 type Props = { params: Promise<{ id: string }> };
 
 // Null for anything that isn't a product in the store, archived ones included
-async function productFor(props: Props): Promise<Product | null> {
-  const id = Number((await props.params).id);
-  return Number.isInteger(id) && id > 0 ? getProduct(id) : null;
+async function productFor(props: Props): Promise<ProductDetail | null> {
+  const id = idIn((await props.params).id);
+  return id ? getProduct(id) : null;
 }
 
 // The tab title, the search snippet and the link preview's picture
@@ -29,18 +31,15 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return {
     title: product.name,
     description: product.description,
+    alternates: { canonical: `/products/${product.id}` },
     openGraph: { title: product.name, description: product.description, images: [{ url: product.imageUrl, alt: product.name }] },
   };
 }
 
-// No loading.tsx here on purpose: the page waits for the product, so an old link gets a real 404 status
-// instead of a streamed 200. Related products stream in below, so they never hold the page up.
+// Related products stream in below, so they never hold the page up
 export default async function ProductPage(props: Props) {
   const [product, settings] = await Promise.all([productFor(props), getStoreSettings()]);
   if (!product) notFound();
-
-  const lowStockThreshold = settings?.lowStockThreshold ?? 5;
-  const productUrl = new URL(`/products/${product.id}`, siteUrl).href;
 
   // What search engines show next to the result: the price and whether it's in stock
   const structuredData = {
@@ -48,21 +47,20 @@ export default async function ProductPage(props: Props) {
     "@type": "Product",
     name: product.name,
     description: product.description,
-    image: new URL(product.imageUrl, siteUrl).href,
+    image: siteUrl && new URL(product.imageUrl, siteUrl).href,
     category: product.categoryName,
     offers: {
       "@type": "Offer",
-      url: productUrl,
+      url: siteUrl && new URL(`/products/${product.id}`, siteUrl).href,
       price: (product.priceCents / 100).toFixed(2),
       priceCurrency: "USD",
       availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
     },
   };
 
-  const regular = product.compareAtPriceCents;
-  const onSale = regular !== null && regular > product.priceCents;
-  const lowStock = product.stock > 0 && product.stock <= lowStockThreshold;
-  const facts = settings ? storeFacts(settings) : [];
+  // A long description would push the price and the button off the screen, so it's read further down
+  const words = paragraphs(product.description);
+  const long = product.summary !== null && product.description.length > 240;
 
   return (
     <>
@@ -72,119 +70,80 @@ export default async function ProductPage(props: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
       />
 
-      <div style={{ "--glow": glowFor(product.id) } as React.CSSProperties}>
+      <div className="container">
         <Breadcrumbs
-          className="container py-5.5"
+          className="py-2 lg:pb-3.5 lg:pt-4"
           items={[
             { label: "Shop", href: "/products" },
             { label: product.categoryName, href: `/products?category=${product.categoryId}` },
-            { label: product.name },
           ]}
         />
 
-        <div className="container grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-10">
-          <ProductShowcase productId={product.id} name={product.name} imageUrl={product.imageUrl} />
+        {/* On a phone everything is one column, so the button can stay on the screen all the way down it */}
+        <div className="flex flex-col lg:grid lg:grid-cols-[minmax(0,1.28fr)_minmax(0,1fr)] lg:items-start lg:gap-x-16">
+          <ProductShowcase product={product} />
 
-          <div className="grid gap-6.5 lg:sticky lg:top-[100px] lg:rounded-[32px] lg:border lg:bg-linear-to-b lg:from-foreground/4 lg:to-foreground/[0.015] lg:p-10">
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/products?category=${product.categoryId}`}
-                className="inline-flex h-[30px] items-center rounded-full border border-foreground/12 px-3 font-mono text-xs font-medium text-ink-2 transition-colors hover:border-foreground/30"
-              >
-                {product.categoryName}
-              </Link>
-              {product.dealDescription && (
-                <span className="inline-flex h-[30px] items-center rounded-full border border-sale/30 bg-sale-subtle px-3 font-mono text-xs font-medium text-sale">
-                  {product.dealDescription}
-                </span>
+          <div className="max-lg:contents">
+            <h1
+              className={cn(
+                "mt-6 font-semibold tracking-[-0.045em] [overflow-wrap:anywhere] lg:mt-0",
+                // A long name steps down, so the price stays in sight
+                product.name.length > 40 ? "text-[clamp(1.75rem,2.8vw,2.5rem)]/[1.08]" : "text-[clamp(2.25rem,3.7vw,3.375rem)]/[1.02]",
               )}
+            >
+              {product.name}
+            </h1>
+            <div className="mt-2.5 lg:mt-3.5">
+              <ProductPrice product={product} />
             </div>
-
-            <div className="grid gap-3.5">
-              <h1 className="text-[40px] font-semibold leading-none tracking-[-0.05em] lg:text-[64px]">{product.name}</h1>
-              <p className="flex flex-wrap items-baseline gap-3">
-                {onSale && <span className="sr-only">Was {formatMoney(regular)}, now </span>}
-                <span className={cn("text-[32px] font-semibold tabular-nums tracking-[-0.03em]", onSale && "text-sale")}>{formatMoney(product.priceCents)}</span>
-                {onSale && (
-                  <>
-                    <s aria-hidden className="text-lg tabular-nums text-faint">
-                      {formatMoney(regular)}
-                    </s>
-                    <span className="inline-flex h-[26px] items-center self-center rounded-full bg-sale-subtle px-2.5 font-mono text-xs font-medium text-sale">
-                      Save {formatMoney(regular - product.priceCents)}
-                    </span>
-                  </>
-                )}
-              </p>
+            <div className="mt-3 grid max-w-[44ch] gap-3 text-[17px] text-muted-foreground lg:mt-4">
+              {long ? <p>{product.summary}</p> : words.map((text, i) => <p key={i}>{text}</p>)}
             </div>
-
-            <p className="text-[17px] leading-relaxed text-muted-foreground">{product.description}</p>
-
-            <p className="flex items-center gap-2.5 font-mono text-[13px] font-medium text-ink-2">
-              <span
-                aria-hidden
-                className={cn("size-2 rounded-full", product.stock <= 0 ? "bg-destructive" : lowStock ? "bg-glow-amber" : "bg-glow-green animate-ring")}
-              />
-              {product.stock <= 0 ? "Sold out for now" : lowStock ? `Only ${product.stock} left` : `${product.stock} in stock · ready to ship`}
-            </p>
-
+            <div className="mt-5 grid gap-5 empty:hidden lg:mt-6 lg:gap-6">
+              <ProductOptions product={product} />
+            </div>
             <ProductPurchase product={product} />
-
-            <FreeShippingMeter settings={settings} />
-
-            {facts.length > 0 && (
-              <div className="grid gap-3">
-                <dl className={cn("grid gap-2.5", facts.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
-                  {facts.map(([term, value]) => (
-                    <div key={term} className="flex flex-col-reverse gap-1.5 rounded-2xl border border-foreground/7 bg-foreground/3 p-4">
-                      <dt className="font-mono text-xs text-faint">{term}</dt>
-                      <dd className="text-[15px] font-semibold">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="text-[13px] text-muted-foreground">
-                  Tax is added at checkout.{" "}
-                  <Link href="/shipping-returns" className="text-foreground underline underline-offset-3">
-                    Shipping and returns in full
-                  </Link>
-                </p>
-              </div>
-            )}
+            <div className="mt-6">
+              <ProductNotes product={product} settings={settings} />
+            </div>
           </div>
-        </div>
 
-        <Suspense>
-          <RelatedProducts product={product} lowStockThreshold={lowStockThreshold} />
-        </Suspense>
+          {(long || product.facts.length > 0) && (
+            <section aria-labelledby="details-heading" className="grid gap-4.5 pt-14 lg:col-span-2 lg:grid-cols-[1fr_2fr] lg:gap-10 lg:pt-20">
+              <h2 id="details-heading" className="text-h2">
+                Details
+              </h2>
+              <div className="grid content-start gap-8">
+                {long && <div className="grid max-w-[65ch] gap-3 text-[17px] text-muted-foreground">{words.map((text, i) => <p key={i}>{text}</p>)}</div>}
+                {product.facts.length > 0 && (
+                  <dl className="grid gap-x-14 lg:grid-cols-2">
+                    {product.facts.map(({ name, value }) => (
+                      <div key={name} className="flex justify-between gap-5 border-t py-3.5">
+                        <dt className="text-muted-foreground">{name}</dt>
+                        <dd className="text-right font-medium [overflow-wrap:anywhere]">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
       </div>
-      {/* Room for the phone's add-to-bag bar, so it never covers the end of the page */}
-      <div aria-hidden className="h-24 lg:hidden" />
+
+      <Suspense>
+        <RelatedProducts product={product} lowStockThreshold={settings.lowStockThreshold} />
+      </Suspense>
     </>
   );
 }
 
-// Shipping, the free-shipping threshold and returns, in a word or two each, from Store settings
-function storeFacts(settings: StoreSettings): [string, string][] {
-  const flat = settings.shippingFlatRateCents;
-  const free = settings.freeShippingThresholdCents;
-  const days = settings.returnWindowDays;
-  const returns = { no_returns: "Final sale", exchanges: days ? `${days}-day exchanges` : "Exchanges", refunds: days ? `${days}-day refunds` : "Refunds" }[settings.returnPolicy];
-  return [
-    ["Shipping", flat === 0 || free === 0 ? "Free" : `${formatMoneyBrief(flat)} flat`],
-    ...(free !== null && free > 0 && flat > 0 ? [["Free over", formatMoney(free)] as [string, string]] : []),
-    ["Returns", returns],
-  ];
-}
-
-async function RelatedProducts({ product, lowStockThreshold }: { product: Product; lowStockThreshold: number }) {
-  const related = await getRelatedProducts(product.id);
-  return (
-    <ProductRow
-      id="related"
-      title={`More ${product.categoryName.toLowerCase()}`}
-      href={`/products?category=${product.categoryId}`}
-      products={related}
-      lowStockThreshold={lowStockThreshold}
-    />
-  );
+async function RelatedProducts({ product, lowStockThreshold }: { product: ProductDetail; lowStockThreshold: number }) {
+  const [related, newest] = await Promise.all([
+    optional(getRelatedProducts(product.id), []),
+    // The newest fill the row when the department has too few
+    optional(getProducts({ sort: "newest", inStock: true, pageSize: 8 }), null),
+  ]);
+  const others = newest?.items.filter((other) => other.id !== product.id && !related.some((r) => r.id === other.id)) ?? [];
+  return <ProductRow id="related" title="You may also like" href="/products" products={[...related, ...others].slice(0, 4)} lowStockThreshold={lowStockThreshold} />;
 }

@@ -19,15 +19,15 @@ describe("activity sentences", () => {
       action: "order_status_changed",
       entityType: "order",
       entityId: 7,
-      actor: "demo-admin",
-      details: { orderNumber: "SEED0003", from: "pending", to: "cancelled", refundedCents: 6596 },
-    }))).toEqual({ text: "demo-admin marked order #SEED0003 cancelled and refunded $65.96", href: "/admin/orders/SEED0003" });
+      actor: "mara",
+      details: { orderNumber: "7K3M9Q2A", from: "delivered", to: "refunded", refundedCents: 6596 },
+    }))).toEqual({ text: "Mara refunded $65.96 on order 7K3M9Q2A", href: "/admin/orders/7K3M9Q2A" });
   });
 
   it("tell a published storefront from a change to the store's policies", () => {
-    const change = (changes: Record<string, unknown>) => entry({ action: "settings_changed", actor: "demo-admin", details: { changes } });
-    expect(describeActivity(change({ heroHeadline: { from: null, to: "Paint loud." } }))).toEqual({ text: "demo-admin published changes to the storefront", href: "/admin/storefront" });
-    expect(describeActivity(change({ shippingFlatRateCents: { from: 1000, to: 800 } }))).toEqual({ text: "demo-admin changed the store settings", href: "/admin/settings" });
+    const change = (changes: Record<string, unknown>) => entry({ action: "settings_changed", actor: "mara", details: { changes } });
+    expect(describeActivity(change({ heroHeadline: { from: null, to: "Made to stay." } }))).toEqual({ text: "Mara published changes to the storefront", href: "/admin/storefront" });
+    expect(describeActivity(change({ shippingFlatRateCents: { from: 1000, to: 800 } }))).toEqual({ text: "Mara changed the store settings", href: "/admin/settings" });
     expect(describeActivity(entry({ action: "settings_changed" })).href).toBe("/admin/settings");
   });
 
@@ -38,8 +38,8 @@ describe("activity sentences", () => {
 
   it("name a renamed category's old and new names", () => {
     expect(describeActivity(entry({
-      action: "category_updated", entityId: 3, actor: "demo-admin", details: { name: "Paints", previousName: "Paint" },
-    })).text).toBe("demo-admin renamed the Paint category to Paints");
+      action: "category_updated", entityId: 3, actor: "mara", details: { name: "Lamps", previousName: "Lamp" },
+    })).text).toBe("Mara renamed the Lamp department to Lamps");
   });
 });
 

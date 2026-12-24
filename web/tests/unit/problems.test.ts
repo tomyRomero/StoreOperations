@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldErrors, problemMessage } from "@/lib/api/problems";
+import { failedChange, fieldErrors, problemMessage } from "@/lib/api/problems";
 
 describe("problemMessage", () => {
   it("says the store couldn't be reached when there's no answer", () => {
@@ -17,6 +17,20 @@ describe("problemMessage", () => {
   it("otherwise uses the API's own sentence", () => {
     expect(problemMessage({ status: 503, code: "PAYMENTS_NOT_CONFIGURED", detail: "Payments aren't set up on this store yet." }))
       .toBe("Payments aren't set up on this store yet.");
+  });
+});
+
+describe("failedChange", () => {
+  it("says a change may have been made when its answer got lost", () => {
+    // What the client answers for a lost connection, and Next's own page for an API that didn't answer in time
+    for (const lost of [undefined, "", "Internal Server Error"]) {
+      expect(failedChange("Couldn't change the orders", lost)).toMatchObject({ title: "We can't tell if it went through" });
+    }
+  });
+
+  it("says why when the API refused it", () => {
+    expect(failedChange("Couldn't change the orders", { status: 409, detail: "The order was already shipped." }))
+      .toMatchObject({ title: "Couldn't change the orders", description: "The order was already shipped." });
   });
 });
 

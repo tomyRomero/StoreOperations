@@ -2,15 +2,13 @@ import type { Metadata } from "next";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { CategoryForm } from "@/components/admin/categories/CategoryForm";
 
-export const metadata: Metadata = { title: "Add a category" };
+export const metadata: Metadata = { title: "Add a department" };
 
 export default function NewCategoryPage() {
   return (
     <>
-      <AdminPageHeader back={{ href: "/admin/categories", label: "All categories" }} title="Add a category" description="It shows in the store's menu and category tiles." />
-      <section className="max-w-2xl rounded-xl border bg-card p-5 sm:p-6">
-        <CategoryForm category={null} />
-      </section>
+      <AdminPageHeader back={{ href: "/admin/categories", label: "Departments" }} title="Add a department" description="It shows in the store's menu and on its home page." />
+      <CategoryForm category={null} />
     </>
   );
 }

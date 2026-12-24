@@ -25,10 +25,6 @@ describe("accentFamily", () => {
         expect(worst(family.accent.dark, theme.surfaces.dark)).toBeGreaterThanOrEqual(4.5);
         expect(worst(family.ink.light, theme.surfaces.light)).toBeGreaterThanOrEqual(7);
         expect(worst(family.ink.dark, theme.surfaces.dark)).toBeGreaterThanOrEqual(7);
-        expect(contrast(family.onAccent.light, family.accent.light)).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(family.onAccent.dark, family.accent.dark)).toBeGreaterThanOrEqual(4.5);
-        for (const text of family.glowText.light) expect(worst(text, theme.surfaces.light)).toBeGreaterThanOrEqual(4.5);
-        for (const text of family.glowText.dark) expect(worst(text, theme.surfaces.dark)).toBeGreaterThanOrEqual(4.5);
       });
     }
   }

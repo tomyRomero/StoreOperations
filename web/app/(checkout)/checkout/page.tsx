@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Checkout } from "@/components/checkout/Checkout";
 import { GuestCheckout } from "@/components/checkout/GuestCheckout";
-import { ErrorState } from "@/components/shared/ErrorState";
-import { RetryButton } from "@/components/shared/RetryButton";
 import { getAddresses } from "@/lib/data/account";
 import { getStoreSettings } from "@/lib/data/catalog";
 import { getCurrentUser } from "@/lib/session";
@@ -15,14 +13,17 @@ export const metadata: Metadata = { title: "Checkout: payment" };
 // pays with the details from their first step.
 const Page = async (props: { searchParams: Promise<{ address?: string }> }) => {
   const searchParams = await props.searchParams;
-  const user = await getCurrentUser();
+  const [user, settings] = await Promise.all([getCurrentUser(), getStoreSettings()]);
 
   if (!user) {
-    const settings = await getStoreSettings();
-    if (settings && !settings.guestCheckout) redirect(signInPath("/checkout"));
+    if (!settings.guestCheckout) redirect(signInPath("/checkout"));
     return (
-      <div className="container max-w-[1240px] pb-20 pt-10 lg:pt-14">
-        <GuestCheckout />
+      <div className="container pb-15 pt-5 lg:pb-24 lg:pt-9">
+        {settings.demo ? (
+          <Checkout guest={{ email: settings.demo.shopperEmail, address: settings.demo.shopperAddress }} shipping={settings} />
+        ) : (
+          <GuestCheckout shipping={settings} />
+        )}
       </div>
     );
   }
@@ -32,12 +33,12 @@ const Page = async (props: { searchParams: Promise<{ address?: string }> }) => {
 
   const addresses = await getAddresses();
   const chosen = Number(searchParams.address);
-  const address = addresses?.find((a) => a.id === chosen) ?? addresses?.find((a) => a.isDefault);
-  if (addresses && !address) redirect("/address");
+  const address = addresses.find((a) => a.id === chosen) ?? addresses.find((a) => a.isDefault);
+  if (!address) redirect("/address");
 
   return (
-    <div className="container max-w-[1240px] pb-20 pt-10 lg:pt-14">
-      {address ? <Checkout address={address} /> : <ErrorState title="We couldn't load checkout" action={<RetryButton />} />}
+    <div className="container pb-15 pt-5 lg:pb-24 lg:pt-9">
+      <Checkout address={address} shipping={settings} />
     </div>
   );
 };

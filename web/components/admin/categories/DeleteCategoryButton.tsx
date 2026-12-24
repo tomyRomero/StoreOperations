@@ -31,7 +31,7 @@ export function DeleteCategoryButton({ category }: { category: AdminCategory }) 
     setBusy(false);
 
     if (!response.ok) {
-      toast({ variant: "destructive", title: "Couldn't delete the category", description: problemMessage(error) });
+      toast({ variant: "destructive", title: "Couldn't delete the department", description: problemMessage(error) });
       return;
     }
     toast({ variant: "success", title: `${category.name} deleted` });
@@ -49,13 +49,13 @@ export function DeleteCategoryButton({ category }: { category: AdminCategory }) 
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete the {category.name} category?</AlertDialogTitle>
+          <AlertDialogTitle>Delete the {category.name} department?</AlertDialogTitle>
           <AlertDialogDescription>It has no products, so nothing else changes. This can&apos;t be undone.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep it</AlertDialogCancel>
           <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => void remove()}>
-            Delete category
+            Delete department
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

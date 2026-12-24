@@ -1,30 +1,22 @@
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Crumb = { label: string; href?: string };
+type Crumb = { label: string; href: string };
 
-// The last crumb is the current page and isn't a link
+// The way back up from a page. The page's own name is its heading, not a crumb.
 export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: string }) {
   return (
-    <nav aria-label="Breadcrumb" className={cn("font-mono text-[13px] text-faint", className)}>
-      <ol className="flex flex-wrap items-center gap-2.5">
-        {items.map((item, index) => {
-          const last = index === items.length - 1;
-          return (
-            <li key={`${item.label}-${index}`} className="inline-flex items-center gap-2.5">
-              {item.href && !last ? (
-                <Link href={item.href} className="transition-colors hover:text-foreground">
-                  {item.label}
-                </Link>
-              ) : (
-                <span aria-current={last ? "page" : undefined} className={cn(last && "text-ink-2")}>
-                  {item.label}
-                </span>
-              )}
-              {!last && <span aria-hidden>/</span>}
-            </li>
-          );
-        })}
+    <nav aria-label="Breadcrumb" className={cn("text-[15px] text-muted-foreground", className)}>
+      <ol className="flex flex-wrap items-center gap-2">
+        {items.map((item, index) => (
+          <li key={item.href} className="inline-flex items-center gap-2">
+            {index > 0 && <ChevronRight className="size-3.5 opacity-60" aria-hidden />}
+            <Link href={item.href} className="py-1 transition-colors hover:text-foreground">
+              {item.label}
+            </Link>
+          </li>
+        ))}
       </ol>
     </nav>
   );

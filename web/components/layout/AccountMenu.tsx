@@ -12,11 +12,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
+import { personName } from "@/lib/format";
 import { currentPath, signInPath } from "@/lib/sign-in-path";
 import { useSignOut } from "@/lib/use-sign-out";
-import { cn } from "@/lib/utils";
 
-const circle = "inline-flex size-10 items-center justify-center rounded-full transition-colors duration-[120ms]";
+const circle = "inline-flex size-11 items-center justify-center rounded-full transition-colors duration-[120ms] hover:bg-foreground/9 lg:size-10.5";
 
 export function AccountMenu() {
   const user = useCurrentUser();
@@ -25,8 +25,8 @@ export function AccountMenu() {
 
   if (!user) {
     return (
-      <Link href={signInPath(here)} aria-label="Sign in" className={cn(circle, "border text-ink-2 hover:bg-foreground/5 hover:text-foreground")}>
-        <User className="size-[18px]" aria-hidden />
+      <Link href={signInPath(here)} aria-label="Sign in" className={circle}>
+        <User className="size-5" aria-hidden />
       </Link>
     );
   }
@@ -35,18 +35,18 @@ export function AccountMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Your account"
-        className={cn(circle, "bg-linear-to-br from-glow-pink/30 to-glow-violet/35 text-sm font-semibold uppercase ring-1 ring-border hover:ring-foreground/25")}
+        className={circle}
       >
-        {user.username.slice(0, 1)}
+        <span className="grid size-8 place-items-center rounded-full bg-surface-3 text-sm font-medium uppercase">{user.username.slice(0, 1)}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-2xl p-1.5">
-        <DropdownMenuLabel className="truncate">Signed in as {user.username}</DropdownMenuLabel>
+        <DropdownMenuLabel className="truncate">Signed in as {personName(user.username)}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {user.isAdmin && (
           <DropdownMenuItem asChild>
             <Link href="/admin">
               <LayoutDashboard aria-hidden />
-              Admin dashboard
+              Console
             </Link>
           </DropdownMenuItem>
         )}

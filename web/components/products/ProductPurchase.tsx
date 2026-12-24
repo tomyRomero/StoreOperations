@@ -1,93 +1,72 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { QuantityStepper } from "@/components/shared/QuantityStepper";
+import { Button } from "@/components/ui/button";
 import { useCart } from "@/components/cart/CartProvider";
-import type { Product } from "@/lib/api/types";
-import { formatMoney } from "@/lib/money";
-import { cn } from "@/lib/utils";
+import { StoreLink } from "@/components/shared/StoreLink";
+import { useStoreBrand } from "@/components/StoreBrandProvider";
+import type { ProductDetail } from "@/lib/api/types";
+import { formatMoneyBrief } from "@/lib/money";
+import { currentPath } from "@/lib/sign-in-path";
+import { useVariant } from "./use-variant";
 
-const addButton =
-  "inline-flex h-14 items-center justify-center gap-2 rounded-full bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/85 disabled:opacity-70 sm:h-[58px]";
-
-// Adding opens the bag drawer with the item highlighted. On phones the button also follows along at
-// the bottom of the screen once the main one scrolls away.
-export function ProductPurchase({ product }: { product: Product }) {
+// Adding opens the bag drawer with the item highlighted. While something is still to choose, the button leads there.
+// On a phone it rests on the bottom of the screen for as long as the product is on it.
+export function ProductPurchase({ product }: { product: ProductDetail }) {
   const cart = useCart();
-  const [quantity, setQuantity] = useState(1);
+  const { isDemo } = useStoreBrand();
+  const here = currentPath(usePathname(), useSearchParams());
+  const { variant, picked, stock } = useVariant(product);
+  const [wanted, setWanted] = useState(1);
   const [adding, setAdding] = useState(false);
-  const [showBar, setShowBar] = useState(false);
-  const mainButton = useRef<HTMLButtonElement>(null);
-  const soldOut = product.stock <= 0;
-  const max = Math.min(product.stock, 99);
-  const label = `Add to bag · ${formatMoney(product.priceCents * quantity)}`;
-
-  useEffect(() => {
-    const button = mainButton.current;
-    if (!button) return;
-    const observer = new IntersectionObserver(([entry]) => setShowBar(!entry.isIntersecting));
-    observer.observe(button);
-    return () => observer.disconnect();
-  }, []);
+  const soldOut = stock <= 0;
+  const open = picked.indexOf(null);
+  const max = Math.min(variant.stock, 99);
+  // Another pick can have fewer left than were wanted
+  const quantity = Math.min(wanted, max);
 
   const add = async (event: React.MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
     setAdding(true);
-    const added = await cart.add(product.id, quantity);
+    const added = await cart.add(variant.id, quantity);
     setAdding(false);
     if (added) {
-      cart.openCart(product.id, button);
-      setQuantity(1);
+      cart.openCart(variant.id, button);
+      setWanted(1);
     }
+  };
+
+  const choose = () => {
+    const first = document.querySelector<HTMLInputElement>(`#option-${open} input:enabled`);
+    first?.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    first?.closest("fieldset")?.scrollIntoView({ block: "center" });
   };
 
   if (!cart.canShop) {
     return (
-      <p className="rounded-2xl border border-border bg-foreground/5 px-5 py-4 text-sm text-muted-foreground">
-        You&apos;re signed in as an admin, and admin accounts don&apos;t buy from the store. To try checkout, open the store
-        in a private window and shop as a guest.
-      </p>
-    );
-  }
-
-  if (soldOut) {
-    return (
-      <button type="button" disabled className={cn(addButton, "w-full cursor-not-allowed bg-foreground/10 text-muted-foreground hover:bg-foreground/10 disabled:opacity-100")}>
-        Sold out
-      </button>
-    );
-  }
-
-  return (
-    <>
-      <div className="flex gap-2.5">
-        <QuantityStepper value={quantity} onChange={setQuantity} max={max} label={`Quantity of ${product.name}`} />
-        <button
-          ref={mainButton}
-          type="button"
-          onClick={add}
-          disabled={adding}
-          aria-busy={adding || undefined}
-          className={cn(addButton, "grow shadow-[0_0_0_6px_color-mix(in_oklab,var(--foreground)_5%,transparent),0_20px_50px_color-mix(in_oklab,var(--glow)_35%,transparent)]")}
-        >
-          {adding && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
-          {label}
-        </button>
-      </div>
-
-      {/* Phones only, and only while the main button is off screen; it repeats that button for thumbs */}
-      <div
-        aria-hidden={!showBar}
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-30 bg-linear-to-b from-background/0 via-background/92 via-30% to-background/92 px-3 pb-7 pt-3 transition-transform duration-200 lg:hidden",
-          showBar ? "translate-y-0" : "translate-y-full",
+      <div className="mt-7 grid justify-items-start gap-4 rounded-field bg-surface-3 px-5 py-4 text-[15px] text-muted-foreground">
+        <p>
+          You&apos;re signed in as an admin, and admin accounts don&apos;t buy from the store.
+          {!isDemo && " To try checkout, open the store in a private window and shop as a guest."}
+        </p>
+        {isDemo && (
+          <Button asChild size="pill">
+            <StoreLink href={here}>Open the store</StoreLink>
+          </Button>
         )}
-      >
-        <button type="button" onClick={add} disabled={adding} tabIndex={showBar ? 0 : -1} className={cn(addButton, "w-full shadow-[0_16px_40px_color-mix(in_oklab,var(--glow)_40%,transparent)]")}>
-          {label}
-        </button>
       </div>
-    </>
+    );
+  }
+
+  const choice = product.options[open]?.name.toLowerCase();
+  return (
+    <div className="flex gap-2.5 max-lg:sticky max-lg:bottom-0 max-lg:z-30 max-lg:order-last max-lg:-mx-5 max-lg:mt-5 max-lg:border-t max-lg:bg-background max-lg:px-5 max-lg:py-3 lg:mt-7">
+      {!soldOut && open < 0 && <QuantityStepper value={quantity} onChange={setWanted} max={max} label={`Quantity of ${product.name}`} className="bg-card" />}
+      <Button size="pill" onClick={open < 0 ? add : choose} disabled={soldOut} loading={adding} className="h-14.5 min-w-0 flex-1 px-4 text-[17px] disabled:bg-surface-3 disabled:text-muted-foreground disabled:opacity-100">
+        {soldOut ? "Sold out" : open < 0 ? `Add to bag, ${formatMoneyBrief(variant.priceCents * quantity)}` : `Choose ${/^[aeiou]/.test(choice) ? "an" : "a"} ${choice}`}
+      </Button>
+    </div>
   );
 }

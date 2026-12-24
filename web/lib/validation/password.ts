@@ -1,4 +1,4 @@
-import * as z from "zod";
+import * as z from "./zod";
 
 // The API's rules for a new password (ASP.NET Core Identity, set in the API's AuthServiceCollectionExtensions).
 // The form checks them first so people see every problem at once; the API still decides.

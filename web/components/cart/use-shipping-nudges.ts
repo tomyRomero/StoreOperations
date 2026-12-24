@@ -3,26 +3,31 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api/browser";
 import type { Product } from "@/lib/api/types";
+import { toFreeShipping, type ShippingSettings } from "@/lib/cart";
+import { useCart } from "./CartProvider";
 
-// Products that would take the bag past free shipping on their own: in stock, priced at or above what's
-// missing, cheapest first, and not already in the bag. Empty when there's nothing missing.
-export function useShippingNudges(missingCents: number | null, inBag: number[], count: number): Product[] {
+// Products that would each take the bag past free shipping, whichever variant is picked: in stock, cheapest first,
+// and not already in the bag. Empty once it ships free.
+export function useShippingNudges(shipping: ShippingSettings, count: number): Product[] {
+  const { cart } = useCart();
+  const missing = toFreeShipping(cart?.subtotalCents ?? 0, shipping);
   const [found, setFound] = useState<Product[]>([]);
 
   useEffect(() => {
-    if (!missingCents) return;
+    if (!missing) return;
     let stale = false;
     void api
-      .GET("/api/products", { params: { query: { minPriceCents: missingCents, inStock: true, sort: "cheapest", pageSize: count + 6 } } })
+      // The API also counts products with just one variant that dear, so more are asked for than are shown
+      .GET("/api/products", { params: { query: { minPriceCents: missing, inStock: true, sort: "cheapest", pageSize: 24 } } })
       .then(({ data }) => {
         if (!stale) setFound(data?.items ?? []);
       });
     return () => {
       stale = true;
     };
-  }, [missingCents, count]);
+  }, [missing]);
 
   // Until a new answer arrives, the last one still holds whatever is priced high enough
-  if (!missingCents) return [];
-  return found.filter((product) => product.priceCents >= missingCents && !inBag.includes(product.id)).slice(0, count);
+  if (!missing) return [];
+  return found.filter((product) => product.priceCents >= missing && !cart?.lines.some((line) => line.productId === product.id)).slice(0, count);
 }

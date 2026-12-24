@@ -2,7 +2,7 @@
 // where lightness is perceptual: the hue and chroma stay the store's, and only the lightness moves until
 // text in the accent passes WCAG contrast on the theme's surfaces, in light mode and in dark mode.
 
-type Oklch = { l: number; c: number; h: number };
+export type Oklch = { l: number; c: number; h: number };
 
 // The page and card colors a theme puts text on, in each mode. The accent is checked against every one.
 export type Surfaces = { light: string[]; dark: string[] };
@@ -12,13 +12,8 @@ export type AccentFamily = {
   accent: { light: string; dark: string };
   // Text on the accent's tint, such as selected chips
   ink: { light: string; dark: string };
-  // Text on a solid accent fill
-  onAccent: { light: string; dark: string };
-  // The three decorative glows, around the accent's hue, and their deeper versions for gradient text
+  // The three decorative glows, around the accent's hue
   glows: [string, string, string];
-  glowText: { light: [string, string, string]; dark: [string, string, string] };
-  // The tinted floor products stand on
-  stage: { light: [string, string]; dark: [string, string] };
 };
 
 const hexPattern = /^#[0-9a-f]{6}$/i;
@@ -27,7 +22,7 @@ export function isHexColor(value: string): boolean {
   return hexPattern.test(value);
 }
 
-function toLinear(channel: number) {
+export function toLinear(channel: number) {
   return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
@@ -40,7 +35,7 @@ function hexToLinear(hex: string): [number, number, number] {
   return [toLinear(((n >> 16) & 255) / 255), toLinear(((n >> 8) & 255) / 255), toLinear((n & 255) / 255)];
 }
 
-function linearToOklch([r, g, b]: [number, number, number]): Oklch {
+export function linearToOklch([r, g, b]: [number, number, number]): Oklch {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -66,7 +61,7 @@ function oklchToLinear({ l: L, c, h }: Oklch): [number, number, number] {
 const inGamut = (rgb: number[]) => rgb.every((v) => v >= -1e-6 && v <= 1 + 1e-6);
 
 // The color at this lightness and hue, with as much of the chroma as the screen can show
-function toHex(color: Oklch): string {
+export function toHex(color: Oklch): string {
   const l = Math.min(1, Math.max(0, color.l));
   let low = 0;
   let high = color.c;
@@ -84,7 +79,7 @@ function toHex(color: Oklch): string {
     .join("")}`;
 }
 
-function toOklch(hex: string): Oklch {
+export function toOklch(hex: string): Oklch {
   return linearToOklch(hexToLinear(hex));
 }
 
@@ -129,28 +124,16 @@ export function accentFamily(hex: string, surfaces: Surfaces): AccentFamily {
     glow(0.64, chroma, turn(base.h, -30)),
   ];
 
-  const accentLight = reach(base, surfaces.light, 4.6, "darker");
-  const accentDark = reach({ ...base, l: Math.max(base.l, 0.75) }, surfaces.dark, 7, "lighter");
-
   return {
-    accent: { light: accentLight, dark: accentDark },
+    accent: {
+      light: reach(base, surfaces.light, 4.6, "darker"),
+      dark: reach({ ...base, l: Math.max(base.l, 0.75) }, surfaces.dark, 7, "lighter"),
+    },
     ink: {
       light: reach(base, surfaces.light, 7, "darker"),
       dark: reach({ ...base, l: Math.max(base.l, 0.85) }, surfaces.dark, 10, "lighter"),
     },
-    onAccent: {
-      light: contrast("#ffffff", accentLight) >= 4.5 ? "#ffffff" : "#0c0c12",
-      dark: contrast("#09090b", accentDark) >= 4.5 ? "#09090b" : "#ffffff",
-    },
     glows,
-    glowText: {
-      light: glows.map((g) => reach(toOklch(g), surfaces.light, 4.5, "darker")) as [string, string, string],
-      dark: glows.map((g) => reach(toOklch(g), surfaces.dark, 4.5, "lighter")) as [string, string, string],
-    },
-    stage: {
-      light: [glow(0.95, Math.min(chroma, 0.035), base.h), glow(0.95, Math.min(chroma, 0.035), turn(base.h, -30))],
-      dark: [glow(0.24, Math.min(chroma, 0.07), base.h), glow(0.23, Math.min(chroma, 0.06), turn(base.h, -30))],
-    },
   };
 }
 
@@ -164,17 +147,11 @@ export function accentDeclarations(hex: string, surfaces: Surfaces): string {
   const tint = (alpha: number) => `color-mix(in oklab, ${f.glows[1]} ${alpha}%, transparent)`;
   return [
     `--accent: ${pair(f.accent.light, f.accent.dark)}`,
-    `--accent-foreground: ${pair(f.onAccent.light, f.onAccent.dark)}`,
     `--accent-subtle: ${pair(tint(12), tint(18))}`,
     `--accent-ink: ${pair(f.ink.light, f.ink.dark)}`,
     `--ring: ${pair(f.accent.light, f.accent.dark)}`,
     `--glow-pink: ${f.glows[0]}`,
     `--glow-violet: ${f.glows[1]}`,
     `--glow-blue: ${f.glows[2]}`,
-    `--brand-text-1: ${pair(f.glowText.light[0], f.glowText.dark[0])}`,
-    `--brand-text-2: ${pair(f.glowText.light[1], f.glowText.dark[1])}`,
-    `--brand-text-3: ${pair(f.glowText.light[2], f.glowText.dark[2])}`,
-    `--stage-violet: ${pair(f.stage.light[0], f.stage.dark[0])}`,
-    `--stage-blue: ${pair(f.stage.light[1], f.stage.dark[1])}`,
   ].join("; ");
 }

@@ -1,4 +1,4 @@
-import * as z from "zod";
+import * as z from "./validation/zod";
 import type { StoreSettings } from "./api/types";
 
 // The Theme and brand editor's live preview is the real storefront in a frame, given the form's unsaved
@@ -10,6 +10,9 @@ export const draftHeader = "x-storefront-draft";
 const text = (max: number) => z.string().max(max).nullable();
 const httpsLink = z.string().max(300).regex(/^https:\/\/\S+$/).nullable();
 
+// Only an image this API serves
+const image = z.string().regex(/^\/api\/images\/[a-z0-9/_-]+\.(jpg|png|webp)$/).nullable();
+
 const DraftSchema = z.object({
   storeName: z.string().trim().min(1).max(100),
   theme: z.enum(["night_studio", "atelier"]),
@@ -17,8 +20,7 @@ const DraftSchema = z.object({
   mode: z.enum(["light", "dark"]),
   tagline: text(120),
   description: text(300),
-  // Only an image this API serves
-  logoUrl: z.string().regex(/^\/api\/images\/[a-z0-9/_-]+\.(jpg|png|webp)$/).nullable(),
+  logoUrl: image,
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable(),
   productNoun: z.string().trim().min(1).max(40),
   productNounPlural: z.string().trim().min(1).max(40),
@@ -26,7 +28,12 @@ const DraftSchema = z.object({
   heroHighlight: text(80),
   heroText: text(300),
   heroButtonLabel: text(40),
-  homeSections: z.array(z.enum(["categories", "deals", "new_in", "newsletter"])).max(4),
+  heroImageUrl: image,
+  heroImageDarkUrl: image,
+  heroTallImageUrl: image,
+  heroTallImageDarkUrl: image,
+  underPriceCents: z.number().int().min(1).max(10_000_000).nullable(),
+  homeSections: z.array(z.enum(["categories", "deals", "new_in", "under_price", "newsletter"])).max(5),
   aboutText: text(4000),
   contactPhone: text(40),
   contactAddress: text(300),

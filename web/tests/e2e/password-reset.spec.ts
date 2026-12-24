@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { emailTo, linkIn } from "./support/mail";
 import { emailField, signIn, signUp, uniqueEmail } from "./support/store";
 
-test("a customer who forgot their password chooses a new one from the emailed link", async ({ page, context }) => {
+test("a customer who forgot their password chooses a new one from the emailed link", { tag: "@mail" }, async ({ page, context }) => {
   const email = uniqueEmail("reset");
   await signUp(page, email);
   await context.clearCookies();
@@ -14,7 +14,7 @@ test("a customer who forgot their password chooses a new one from the emailed li
 
   const reset = await emailTo(email, /^Reset your .+ password$/);
   await page.goto(linkIn(reset.text, /^\/reset-password$/));
-  const chosen = "Fresh-Canvas-2027!";
+  const chosen = "Fresh-Morning-2027!";
   await page.getByLabel("New password", { exact: true }).fill(chosen);
   await page.getByLabel("New password, again").fill(chosen);
   await page.getByRole("button", { name: "Set new password" }).click();

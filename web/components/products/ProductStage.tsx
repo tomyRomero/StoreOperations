@@ -1,42 +1,52 @@
 import Image from "next/image";
-import { glowFor } from "@/lib/glow";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  productId: number;
   imageUrl: string;
+  // The color of the light it stands in, for a cut-out. Without one it stands on the plain card.
+  light: string | null;
+  isCutOut: boolean;
+  // Said for the picture where nothing beside it does
+  alt?: string;
   // The next/image sizes hint for where the stage is used
   sizes: string;
   // Above the fold: fetched straight away, ahead of the page's other images
   priority?: boolean;
-  // Sold out: the product fades back
-  dimmed?: boolean;
+  // Once the picture can be shown, or can't be loaded
+  onSettled?: () => void;
+  // The stage's size and corners: "aspect-square rounded-card". Padding is room around a cut-out; a photograph ignores it
   className?: string;
-  // Laid over the stage, like badges
-  children?: React.ReactNode;
 };
 
-// The picture is fitted inside the stage, never cropped. Inside a .group, hovering lifts the glow.
-export function ProductStage({ productId, imageUrl, sizes, priority = false, dimmed = false, className, children }: Props) {
+// The stage on a product's own page
+export const pageStage = "h-95 rounded-[min(var(--stage-radius),24px)] md:h-130 lg:h-[max(520px,min(612px,100svh-230px))] lg:rounded-stage";
+
+// A cut-out stands in its light, whole; a photograph fills the frame. Inside a .group, hovering brings the
+// light up and lifts the product.
+export function ProductStage({ imageUrl, light, isCutOut, alt = "", sizes, priority = false, onSettled, className }: Props) {
+  const loading = { sizes, loading: priority ? "eager" : "lazy", fetchPriority: priority ? "high" : "auto", onLoad: onSettled, onError: onSettled } as const;
+  const eases = "transition duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)]";
+
+  if (!isCutOut) {
+    return (
+      <span className={cn("relative block overflow-hidden", className)}>
+        <Image src={imageUrl} alt={alt} fill {...loading} className={cn("object-cover group-hover:scale-[1.03]", eases)} />
+      </span>
+    );
+  }
+
   return (
-    <div className={cn("relative isolate overflow-hidden", className)} style={{ "--glow": glowFor(productId) } as React.CSSProperties}>
-      <div
-        aria-hidden
-        className="absolute left-1/2 top-1/2 -z-10 aspect-square w-3/4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-(--glow) opacity-[calc(0.38*var(--glow-strength))] blur-[70px] transition-opacity duration-400 group-hover:opacity-[calc(0.6*var(--glow-strength))]"
-      />
-      <div className="absolute inset-x-[12%] bottom-[9%] top-[11%] transition-transform duration-600 ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.07]">
-        {/* The product's name is always beside its stage, so the picture doesn't repeat it to screen readers */}
-        <Image
-          src={imageUrl}
-          alt=""
-          fill
-          sizes={sizes}
-          loading={priority ? "eager" : "lazy"}
-          fetchPriority={priority ? "high" : "auto"}
-          className={cn("object-contain [filter:drop-shadow(0_30px_34px_var(--shadow))]", dimmed && "opacity-45")}
+    <span className={cn("relative isolate block overflow-hidden", className)}>
+      {light && (
+        <span
+          aria-hidden
+          className="product-light absolute -inset-[12%] -z-10 opacity-85 transition duration-400 group-hover:scale-110 group-hover:opacity-100"
+          style={{ "--light": light } as React.CSSProperties}
         />
-      </div>
-      {children}
-    </div>
+      )}
+      <span className={cn("relative block size-full group-hover:-translate-y-1.5 group-hover:scale-[1.02]", eases)}>
+        <Image src={imageUrl} alt={alt} fill {...loading} className="object-contain" />
+      </span>
+    </span>
   );
 }

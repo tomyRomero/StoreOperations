@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 // The dot only repeats the color; the label always says the status
 const tones: Record<OrderStatus, string> = {
   pending: "bg-warning-subtle text-warning [--dot:var(--glow-amber)]",
-  shipped: "bg-info-subtle text-info [--dot:var(--glow-blue)]",
+  shipped: "bg-info-subtle text-info [--dot:var(--info)]",
   delivered: "bg-success-subtle text-success [--dot:var(--glow-green)]",
   cancelled: "bg-foreground/8 text-ink-2 [--dot:var(--faint)]",
   refunded: "bg-foreground/8 text-ink-2 [--dot:var(--faint)]",

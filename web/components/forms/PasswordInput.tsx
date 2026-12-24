@@ -19,7 +19,7 @@ export function PasswordInput({ className, ...props }: Omit<React.ComponentProps
         onClick={() => setVisible(!visible)}
         aria-label="Show password"
         aria-pressed={visible}
-        className="absolute right-2 top-1/2 grid h-9 w-10 -translate-y-1/2 place-items-center rounded-[10px] bg-foreground/6 text-ink-2 transition-colors hover:bg-foreground/10 hover:text-foreground aria-pressed:bg-accent-subtle aria-pressed:text-accent-ink"
+        className="absolute right-2 top-1/2 grid h-9 w-10 -translate-y-1/2 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground"
       >
         {visible ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
       </button>
@@ -44,15 +44,15 @@ export function PasswordChecklist({ value, id, personal = [] }: { value: string;
           ))}
         </div>
         {strength.label && (
-          <p className="text-[13px] text-ink-2">
-            <span className="font-semibold">{strength.label}</span>
+          <p className="text-sm text-ink-2">
+            <span className="font-medium">{strength.label}</span>
             {strength.hint && <span className="text-muted-foreground">. {strength.hint}</span>}
           </p>
         )}
       </div>
-      <ul id={id} className="grid gap-2 text-[13px] sm:grid-cols-2" aria-label="Password requirements">
+      <ul id={id} className="grid gap-2 text-sm sm:grid-cols-2" aria-label="Password requirements">
         {checks.map((check) => (
-          <li key={check.label} className={cn("flex items-center gap-2", check.met ? "text-ink-2" : "text-faint")}>
+          <li key={check.label} className={cn("flex items-center gap-2", check.met ? "text-foreground" : "text-muted-foreground")}>
             <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-full", check.met ? "bg-success-subtle text-success" : "border-[1.5px] border-input")}>
               {check.met && <Check className="size-2.5" strokeWidth={3.5} />}
             </span>
@@ -62,5 +62,19 @@ export function PasswordChecklist({ value, id, personal = [] }: { value: string;
         ))}
       </ul>
     </div>
+  );
+}
+
+// Says so as soon as the two agree, so nobody has to submit to find out
+export function PasswordsMatch({ value, again }: { value: string; again: string }) {
+  return (
+    <p role="status" className="text-sm text-success empty:hidden">
+      {again && again === value && (
+        <span className="inline-flex items-center gap-1.5">
+          <Check className="size-3.5" strokeWidth={3} aria-hidden />
+          Matches
+        </span>
+      )}
+    </p>
   );
 }

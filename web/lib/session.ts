@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { signInPath } from "./sign-in-path";
 import { sessionCookie } from "./api/config";
+import { required } from "./api/answers";
 import { serverApi } from "./api/server";
 import type { CurrentUser } from "./api/types";
 
@@ -11,8 +12,8 @@ import type { CurrentUser } from "./api/types";
 // The API checks the cookie, so an expired or signed-out session is simply null.
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!(await cookies()).has(sessionCookie)) return null;
-  const { data } = await serverApi().GET("/api/auth/me");
-  return data ?? null;
+  const answer = serverApi().GET("/api/auth/me");
+  return (await answer).response.status === 401 ? null : required(answer);
 });
 
 // For pages that need an account: sends signed-out visitors to sign in, then back here

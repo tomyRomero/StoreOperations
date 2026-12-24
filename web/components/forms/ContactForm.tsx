@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CircleCheck } from "lucide-react";
 import { useForm } from "react-hook-form";
-import * as z from "zod";
+import * as z from "@/lib/validation/zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Input } from "../ui/input";
@@ -13,11 +12,12 @@ import { useCurrentUser } from "../CurrentUserProvider";
 import { api } from "@/lib/api/browser";
 import { fieldErrors, problemMessage } from "@/lib/api/problems";
 import { FormAlert } from "./FormAlert";
+import { email } from "@/lib/validation/email";
 
 // The same limits as the API's ContactRequest
 const FormSchema = z.object({
   name: z.string().trim().min(1, "Enter your name").max(100, "Use at most 100 characters"),
-  email: z.string().trim().min(1, "Enter your email").email("Enter an email address").max(256),
+  email,
   subject: z.string().trim().min(1, "Enter a subject").max(150, "Use at most 150 characters"),
   message: z.string().trim().min(10, "Write at least 10 characters").max(5000, "Use at most 5000 characters"),
 });
@@ -54,15 +54,15 @@ export function ContactForm() {
 
   if (sentTo) {
     return (
-      <div role="status" className="grid justify-items-center gap-3 py-8 text-center">
-        <span className="flex size-12 items-center justify-center rounded-full bg-success-subtle">
-          <CircleCheck className="size-6 text-success" aria-hidden />
-        </span>
-        <p className="font-display text-h3">Message sent</p>
-        <p className="text-muted-foreground">Thanks for writing. We&apos;ll reply to {sentTo}.</p>
+      <div role="status" className="grid justify-items-start gap-2">
+        <h2 id="contact-form-heading" className="text-h3">
+          Message sent
+        </h2>
+        <p className="text-muted-foreground [overflow-wrap:anywhere]">Thanks for writing. We&apos;ll reply to {sentTo}.</p>
         <Button
-          variant="outline"
-          className="mt-2 border px-5"
+          variant="glass"
+          size="pill"
+          className="mt-3"
           onClick={() => {
             form.reset({ ...form.getValues(), subject: "", message: "" });
             setSentTo(null);
@@ -75,10 +75,13 @@ export function ContactForm() {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-5">
+      <h2 id="contact-form-heading" className="text-h3">
+        Send a message
+      </h2>
       {refusal && <FormAlert>{refusal}</FormAlert>}
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5" noValidate>
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5" noValidate>
           <div className="grid gap-5 sm:grid-cols-2">
             <FormField
               control={form.control}
@@ -133,10 +136,10 @@ export function ContactForm() {
               </FormItem>
             )}
           />
-          <Button type="submit" size="pill" className="mt-1 w-full shadow-glow" loading={form.formState.isSubmitting}>
+          <Button type="submit" size="pill" className="mt-1 justify-self-start" loading={form.formState.isSubmitting}>
             Send message
           </Button>
-          <p className="text-[13px] text-faint">We reply to the email above. No account needed.</p>
+          <p className="text-[15px] text-muted-foreground">We reply to the email above. No account needed.</p>
         </form>
       </Form>
     </div>

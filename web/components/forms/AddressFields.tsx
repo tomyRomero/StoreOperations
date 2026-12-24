@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormContext } from "react-hook-form";
-import * as z from "zod";
+import * as z from "@/lib/validation/zod";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Input } from "../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
@@ -66,12 +66,12 @@ export function AddressFields() {
           </FormItem>
         )}
       />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <FormField
           control={control}
           name="city"
           render={({ field }) => (
-            <FormItem>
+            <FormItem className="max-sm:col-span-2">
               <FormLabel>City</FormLabel>
               <FormControl>
                 <Input autoComplete="shipping address-level2" {...field} />
@@ -88,7 +88,8 @@ export function AddressFields() {
               <FormLabel>State</FormLabel>
               <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
-                  <SelectTrigger>
+                  {/* A long name is cut inside a word on a narrow phone, or North Carolina and North Dakota read the same */}
+                  <SelectTrigger className="[&>span]:break-all">
                     <SelectValue placeholder="Choose" />
                   </SelectTrigger>
                 </FormControl>

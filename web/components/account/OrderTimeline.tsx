@@ -1,62 +1,54 @@
-import { Check, X } from "lucide-react";
 import type { Order } from "@/lib/api/types";
-import { formatDate, formatDay } from "@/lib/format";
-import { orderProgress } from "@/lib/order-progress";
+import { formatWeekday, storeDay } from "@/lib/format";
+import { orderProgress, type ProgressStep } from "@/lib/order-progress";
 import { cn } from "@/lib/utils";
 
-// Each step also says in words where the order is, so the colors are never the only signal
-export function OrderTimeline({ order, timeZone }: { order: Order; timeZone: string }) {
+type Props = { order: Pick<Order, "status" | "timeline" | "estimatedDeliveryDate">; timeZone: string; today: string };
+
+const dots: Record<ProgressStep["state"], string> = {
+  done: "bg-foreground",
+  current: "bg-foreground shadow-[0_0_0_5px_color-mix(in_oklab,var(--foreground)_22%,transparent)]",
+  upcoming: "border-3 border-[color-mix(in_oklab,var(--foreground)_30%,var(--card))] bg-card",
+  ended: "bg-foreground",
+};
+
+const spoken: Record<ProgressStep["state"], string> = { done: " (done)", current: " (current step)", upcoming: " (not yet)", ended: "" };
+
+// The way the order takes: down on phones, across where there's room. Each step also says in words where the
+// order is.
+export function OrderTimeline({ order, timeZone, today }: Props) {
   const steps = orderProgress(order);
 
   return (
-    <ol className="grid gap-0 md:grid-flow-col md:auto-cols-fr">
+    <ol
+      aria-label="Order progress"
+      className="mt-8 grid @2xl:mt-10 @2xl:grid-cols-[repeat(var(--stretches),minmax(0,1fr))_auto]"
+      style={{ "--stretches": steps.length - 1 } as React.CSSProperties}
+    >
       {steps.map((step, index) => {
-        const last = index === steps.length - 1;
         const when = step.at
-          ? formatDate(step.at, timeZone)
+          ? formatWeekday(storeDay(step.at, timeZone), today)
           : step.label === "Delivered" && order.estimatedDeliveryDate
-            ? `Expected ${formatDay(order.estimatedDeliveryDate)}`
+            ? `Expected ${formatWeekday(order.estimatedDeliveryDate, today)}`
             : null;
-        const filled = step.state === "done" || step.state === "current";
 
         return (
-          <li
-            key={step.label}
-            aria-current={step.state === "current" ? "step" : undefined}
-            className="relative flex gap-4 pb-6 md:flex-col md:gap-3 md:pb-0 md:pr-4"
-          >
-            {/* The line to the next step: down on phones, across on larger screens */}
-            {!last && (
+          <li key={step.label} aria-current={step.state === "current" ? "step" : undefined} className="relative pb-6 pl-8 text-[15px] last:pb-0 @2xl:pb-0 @2xl:pl-0 @2xl:pt-6.5">
+            {index < steps.length - 1 && (
               <span
                 aria-hidden
                 className={cn(
-                  "absolute left-[11px] top-7 h-[calc(100%-1.75rem)] w-0.5 md:left-7 md:top-[11px] md:h-0.5 md:w-[calc(100%-1.75rem)]",
-                  steps[index + 1].state === "upcoming" ? "bg-foreground/10" : steps[index + 1].state === "ended" ? "bg-foreground/25" : "bg-glow-green"
+                  "absolute bottom-[-4px] left-1.5 top-1 w-[3px] @2xl:inset-x-0 @2xl:bottom-auto @2xl:top-1.5 @2xl:h-[3px] @2xl:w-auto",
+                  step.state === "done" ? "bg-foreground" : "bg-foreground/18",
                 )}
               />
             )}
-            <span
-              aria-hidden
-              className={cn(
-                "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full",
-                step.state === "ended" && "bg-foreground/15 text-foreground",
-                filled && step.state !== "current" && "bg-glow-green text-[#052e1f] shadow-[0_0_0_4px_color-mix(in_oklab,var(--glow-green)_18%,transparent)]",
-                step.state === "current" && "bg-primary ring-4 ring-glow-violet/30",
-                step.state === "upcoming" && "border-[1.5px] border-input bg-card"
-              )}
-            >
-              {step.state === "done" && <Check className="size-3.5" strokeWidth={3} />}
-              {step.state === "ended" && <X className="size-3.5" />}
+            <span aria-hidden className={cn("absolute left-0 top-1 size-[15px] rounded-full @2xl:top-0", dots[step.state])} />
+            <span className="block font-medium">
+              {step.label}
+              <span className="sr-only">{spoken[step.state]}</span>
             </span>
-            <div className="grid gap-0.5">
-              <span className={cn("text-[15px] font-semibold", step.state === "upcoming" && "text-muted-foreground")}>
-                {step.label}
-                <span className="sr-only">
-                  {step.state === "done" ? " (done)" : step.state === "current" ? " (current step)" : step.state === "upcoming" ? " (not yet)" : ""}
-                </span>
-              </span>
-              {when && <span className="text-[13px] text-faint">{when}</span>}
-            </div>
+            {when && <span className="block text-ink-2">{when}</span>}
           </li>
         );
       })}

@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
-import * as z from "zod";
+import { Check } from "lucide-react";
+import * as z from "@/lib/validation/zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Input } from "../ui/input";
@@ -17,6 +18,7 @@ import { safeReturnPath } from "@/lib/sign-in-path";
 import { newPassword } from "@/lib/validation/password";
 import { FormAlert } from "./FormAlert";
 import { PasswordChecklist, PasswordInput } from "./PasswordInput";
+import { email } from "@/lib/validation/email";
 
 const FormSchema = z.object({
   username: z
@@ -25,7 +27,7 @@ const FormSchema = z.object({
     .min(3, "Use at least 3 characters")
     .max(32, "Use at most 32 characters")
     .regex(/^[A-Za-z0-9._-]+$/, "Use only letters, numbers, dots, dashes and underscores"),
-  email: z.string().trim().min(1, "Enter your email").email("Enter an email address"),
+  email,
   password: newPassword,
   subscribeToNewsletter: z.boolean(),
 });
@@ -57,7 +59,7 @@ export function SignUpForm({ storeName }: { storeName: string }) {
       return;
     }
 
-    toast({ variant: "success", title: `Welcome to ${storeName}!`, description: "Your account is ready." });
+    toast({ variant: "success", title: `Welcome to ${storeName}`, description: "Your account is ready." });
     router.replace(safeReturnPath(callbackUrl));
     router.refresh();
   };
@@ -66,7 +68,7 @@ export function SignUpForm({ storeName }: { storeName: string }) {
     <div className="grid gap-6">
       {refusal && <FormAlert>{refusal}</FormAlert>}
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
           <FormField
             control={form.control}
             name="username"
@@ -76,8 +78,8 @@ export function SignUpForm({ storeName }: { storeName: string }) {
                 <FormControl>
                   <Input autoComplete="username" {...field} />
                 </FormControl>
-                <FormDescription>Letters, numbers, dots, dashes and underscores.</FormDescription>
                 <FormMessage />
+                <FormDescription>Letters, numbers, dots, dashes and underscores.</FormDescription>
               </FormItem>
             )}
           />
@@ -103,8 +105,8 @@ export function SignUpForm({ storeName }: { storeName: string }) {
                 <FormControl>
                   <PasswordInput autoComplete="new-password" {...field} />
                 </FormControl>
-                <PasswordChecklist value={typed} personal={[username, email]} />
                 <FormMessage />
+                <PasswordChecklist value={typed} personal={[username, email]} />
               </FormItem>
             )}
           />
@@ -113,32 +115,35 @@ export function SignUpForm({ storeName }: { storeName: string }) {
             name="subscribeToNewsletter"
             render={({ field }) => (
               <FormItem className="flex items-start gap-3">
-                <FormControl>
-                  <input
-                    type="checkbox"
-                    checked={field.value}
-                    onChange={(event) => field.onChange(event.target.checked)}
-                    onBlur={field.onBlur}
-                    name={field.name}
-                    ref={field.ref}
-                    className="mt-0.5 size-5 shrink-0 cursor-pointer accent-(--accent)"
-                  />
-                </FormControl>
+                <span className="relative mt-0.5 inline-flex shrink-0">
+                  <FormControl>
+                    <input
+                      type="checkbox"
+                      checked={field.value}
+                      onChange={(event) => field.onChange(event.target.checked)}
+                      onBlur={field.onBlur}
+                      name={field.name}
+                      ref={field.ref}
+                      className="peer size-5 cursor-pointer appearance-none rounded-md border border-input bg-card checked:border-primary checked:bg-primary forced-colors:appearance-auto"
+                    />
+                  </FormControl>
+                  <Check aria-hidden strokeWidth={3} className="pointer-events-none absolute inset-0 m-auto size-3.5 text-primary-foreground opacity-0 peer-checked:opacity-100 forced-colors:hidden" />
+                </span>
                 <div className="grid gap-0.5">
-                  <FormLabel className="cursor-pointer font-normal">Email me about new {many} and sales</FormLabel>
-                  <FormDescription className="text-[13px]">About once a month. Unsubscribe in one click.</FormDescription>
+                  <FormLabel className="cursor-pointer text-[15px] font-normal">Email me about new {many} and sales</FormLabel>
+                  <FormDescription className="text-[15px]">About once a month. Unsubscribe in one click.</FormDescription>
                 </div>
               </FormItem>
             )}
           />
-          <Button type="submit" size="pill" className="mt-1 w-full shadow-glow" loading={form.formState.isSubmitting}>
+          <Button type="submit" size="pill" className="mt-1 w-full" loading={form.formState.isSubmitting}>
             Create account
           </Button>
         </form>
       </Form>
-      <p className="border-t border-foreground/8 pt-5 text-center text-[15px] text-muted-foreground">
+      <p className="text-[15px] text-muted-foreground">
         Already have one?{" "}
-        <Link href={callbackUrl ? `/sign-in?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/sign-in"} className="font-semibold text-foreground underline-offset-4 hover:underline">
+        <Link href={callbackUrl ? `/sign-in?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/sign-in"} className="py-1 font-medium text-foreground underline underline-offset-3">
           Sign in
         </Link>
       </p>

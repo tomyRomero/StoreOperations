@@ -1,5 +1,5 @@
 import type { ActivityEntry, OrderStatus } from "./api/types";
-import { formatDay, orderStatusLabel } from "./format";
+import { formatDay, orderStatusLabel, personName, storeDay } from "./format";
 import { formatMoney } from "./money";
 
 // One value from the entry's details, which differ by action (see the API's activity entries)
@@ -13,22 +13,24 @@ function detail(entry: ActivityEntry, key: string): string | number | boolean | 
 // The settings Theme and brand publishes; everything else in a settings change is a policy
 const storefrontSettings = new Set([
   "storeName", "theme", "tagline", "description", "logoImageKey", "accentColor", "productNoun", "productNounPlural", "heroHeadline",
-  "heroHighlight", "heroText", "heroButtonLabel", "homeSections", "aboutText", "contactPhone", "contactAddress", "instagramUrl",
-  "tikTokUrl", "pinterestUrl", "youTubeUrl", "facebookUrl",
+  "heroHighlight", "heroText", "heroButtonLabel", "heroImageKey", "heroImageDarkKey", "heroTallImageKey", "heroTallImageDarkKey",
+  "homeSections", "underPriceCents", "aboutText", "contactPhone", "contactAddress", "instagramUrl", "tikTokUrl", "pinterestUrl",
+  "youTubeUrl", "facebookUrl",
 ]);
 
 // What happened, in a sentence, and where to see it. Older entries may lack some details, so every
 // sentence still reads without them.
 export function describeActivity(entry: ActivityEntry): { text: string; href?: string } {
-  const who = entry.actor ?? "Someone";
+  const who = entry.actor ? personName(entry.actor) : "Someone";
   const name = detail(entry, "name") ?? "a product";
-  const username = detail(entry, "username") ?? "an account";
+  const registered = detail(entry, "username");
+  const username = registered ? personName(String(registered)) : "an account";
   const orderNumber = detail(entry, "orderNumber");
   const id = entry.entityId;
 
   switch (entry.action) {
     case "user_registered":
-      return { text: `${detail(entry, "username") ?? "Someone"} created an account`, href: id ? `/admin/customers/${id}` : undefined };
+      return { text: `${registered ? username : "Someone"} created an account`, href: id ? `/admin/customers/${id}` : undefined };
     case "customer_disabled":
       return { text: `${who} disabled ${username}`, href: id ? `/admin/customers/${id}` : undefined };
     case "customer_enabled":
@@ -49,16 +51,19 @@ export function describeActivity(entry: ActivityEntry): { text: string; href?: s
       const total = detail(entry, "totalCents");
       const refunded = detail(entry, "refunded") === true ? ", then refunded it" : "";
       return {
-        text: `New order${orderNumber ? ` #${orderNumber}` : ""}${typeof total === "number" ? ` for ${formatMoney(total)}` : ""}${refunded}`,
+        text: `New order${orderNumber ? ` ${orderNumber}` : ""}${typeof total === "number" ? ` for ${formatMoney(total)}` : ""}${refunded}`,
         href: orderNumber ? `/admin/orders/${orderNumber}` : undefined,
       };
     }
     case "order_status_changed": {
       const to = detail(entry, "to");
       const refunded = detail(entry, "refundedCents");
+      const order = `order${orderNumber ? ` ${orderNumber}` : ""}`;
+      const amount = typeof refunded === "number" && formatMoney(refunded);
       return {
-        text: `${who} marked order${orderNumber ? ` #${orderNumber}` : ""} ${typeof to === "string" ? orderStatusLabel(to as OrderStatus).toLowerCase() : "changed"}` +
-          (typeof refunded === "number" ? ` and refunded ${formatMoney(refunded)}` : ""),
+        text: to === "refunded" && amount
+          ? `${who} refunded ${amount} on ${order}`
+          : `${who} marked ${order} ${typeof to === "string" ? orderStatusLabel(to as OrderStatus).toLowerCase() : "changed"}${amount ? ` and refunded ${amount}` : ""}`,
         href: orderNumber ? `/admin/orders/${orderNumber}` : undefined,
       };
     }
@@ -77,18 +82,18 @@ export function describeActivity(entry: ActivityEntry): { text: string; href?: s
     case "deal_ended":
       return { text: `${who} ended the deal on ${name}`, href: id ? `/admin/products/${id}` : undefined };
     case "category_created":
-      return { text: `${who} added the ${detail(entry, "name") ?? ""} category`, href: id ? `/admin/categories/${id}` : undefined };
+      return { text: `${who} added the ${detail(entry, "name") ?? ""} department`, href: id ? `/admin/categories/${id}` : undefined };
     case "category_updated": {
       const previous = detail(entry, "previousName");
       return {
         text: previous && previous !== detail(entry, "name")
-          ? `${who} renamed the ${previous} category to ${detail(entry, "name")}`
-          : `${who} updated the ${detail(entry, "name") ?? ""} category`,
+          ? `${who} renamed the ${previous} department to ${detail(entry, "name")}`
+          : `${who} updated the ${detail(entry, "name") ?? ""} department`,
         href: id ? `/admin/categories/${id}` : undefined,
       };
     }
     case "category_deleted":
-      return { text: `${who} deleted the ${detail(entry, "name") ?? ""} category` };
+      return { text: `${who} deleted the ${detail(entry, "name") ?? ""} department` };
     case "settings_changed": {
       const changes = (entry.details as { changes?: unknown } | null)?.changes;
       const changed = changes && typeof changes === "object" ? Object.keys(changes) : [];
@@ -97,11 +102,6 @@ export function describeActivity(entry: ActivityEntry): { text: string; href?: s
         : { text: `${who} changed the store settings`, href: "/admin/settings" };
     }
   }
-}
-
-// The store's calendar day of a moment, as "2026-09-30", so entries group by the store's days
-function storeDay(utc: string | Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(utc));
 }
 
 // Entries (newest first) in groups by the store's day: "Today", "Yesterday", then the date

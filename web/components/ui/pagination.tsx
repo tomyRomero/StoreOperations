@@ -15,7 +15,7 @@ type Props = {
 };
 
 const item =
-  "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-full px-2.5 text-sm font-semibold tabular-nums transition-colors";
+  "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-full px-2.5 text-sm font-semibold tabular-nums transition-colors phone:h-11 phone:min-w-11";
 
 // Real links, so pages can be opened in a new tab, shared, crawled and used without JavaScript
 export function Pagination({ pathname, searchParams, page, totalPages, totalCount, pageSize, className }: Props) {
