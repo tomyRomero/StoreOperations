@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { fieldClasses } from "@/components/ui/input";
+import { NativeSelect } from "@/components/admin/NativeSelect";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -11,10 +11,11 @@ type Props = {
   // The first option clears the parameter
   anyLabel: string;
   options: { value: string; label: string }[];
+  className?: string;
 };
 
 // A filter as a native select: changing it updates the address, keeps the other filters and goes back to page 1
-export function ParamSelect({ label, param, anyLabel, options }: Props) {
+export function ParamSelect({ label, param, anyLabel, options, className }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -29,12 +30,12 @@ export function ParamSelect({ label, param, anyLabel, options }: Props) {
   };
 
   return (
-    <label className="grid gap-1 text-sm">
+    <label className={cn("phone:min-w-0 phone:flex-1", className)}>
       <span className="sr-only">{label}</span>
-      <select
+      <NativeSelect
         value={searchParams.get(param) ?? ""}
         onChange={(event) => change(event.target.value)}
-        className={cn(fieldClasses, "h-10 w-auto py-0 pr-8", searchParams.has(param) && "border-foreground font-semibold")}
+        className={cn("h-(--button-height) w-auto phone:w-full", searchParams.has(param) && "border-accent font-medium")}
       >
         <option value="">{anyLabel}</option>
         {options.map((option) => (
@@ -42,7 +43,7 @@ export function ParamSelect({ label, param, anyLabel, options }: Props) {
             {option.label}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }

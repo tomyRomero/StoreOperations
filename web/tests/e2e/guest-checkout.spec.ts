@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { emailTo, linkIn } from "./support/mail";
 import { emailField, placeGuestOrder, signUp } from "./support/store";
 
-test("a guest buys without an account and gets back to the order", async ({ page }) => {
+test("a guest buys without an account and gets back to the order", { tag: ["@stripe", "@mail"] }, async ({ page }) => {
   const { email, orderNumber, product } = await placeGuestOrder(page);
   await expect(page.getByText(`A confirmation is on its way to ${email}`)).toBeVisible();
 
@@ -31,7 +31,7 @@ test("a guest buys without an account and gets back to the order", async ({ page
   });
 });
 
-test("a guest keeps the order by creating an account with the same email", async ({ page }) => {
+test("a guest keeps the order by creating an account with the same email", { tag: "@stripe" }, async ({ page }) => {
   const { email, orderNumber } = await placeGuestOrder(page);
   await page.getByRole("link", { name: "Track your order" }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f]{48}$/);

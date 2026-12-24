@@ -1,58 +1,59 @@
+"use client";
+
 import Link from "next/link";
 import { X } from "lucide-react";
-import type { Category } from "@/lib/api/types";
-import { formatMoney } from "@/lib/money";
-import { clearedFilters, productFiltersHref, type ProductFilters } from "@/lib/product-filters";
+import type { Category, FilterChoices } from "@/lib/api/types";
+import { hueGroups } from "@/lib/hues";
+import { priceRange, productFiltersHref, type ProductFilters } from "@/lib/product-filters";
 
-type Chip = { label: string; href: string };
+type Props = { filters: ProductFilters; categories: Category[]; choices: FilterChoices };
 
-// "Paint ×" "On sale ×" "In stock ×" "$5.00 – $30.00 ×": each is a link to the same list without that filter. Phones
-// also get "Clear all" here; larger screens have it on the filters panel.
-export function ActiveFilters({ filters, categories }: { filters: ProductFilters; categories: Category[] }) {
-  const base = { ...filters, page: 1 };
-  const chips: Chip[] = [
+// "Living ×" "Blue ×" "On sale ×" "Up to $50 ×": each is a link to the same list without that filter. It goes
+// away once followed, so the focus moves on to the number of products.
+export function ActiveFilters({ filters, categories, choices }: Props) {
+  const without = (part: Partial<ProductFilters>) => productFiltersHref({ ...filters, page: 1, ...part });
+  const value = (pair: string) => pair.slice(pair.indexOf(":") + 1);
+  const range = priceRange(filters);
+
+  // One for a whole circle of colors, one each for the rest
+  const hues = choices.options.flatMap(({ name, values }) =>
+    hueGroups(values)
+      .map((hue) => ({ name: hue.name, options: hue.values.map((v) => `${name}:${v}`) }))
+      .filter((hue) => hue.options.every((option) => filters.options.includes(option))),
+  );
+  const single = filters.options.filter((option) => !hues.some((hue) => hue.options.includes(option)));
+
+  const chips = [
     ...filters.categoryIds.map((id) => ({
-      label: categories.find((c) => c.id === id)?.name ?? "Category",
-      href: productFiltersHref({ ...base, categoryIds: filters.categoryIds.filter((other) => other !== id) }),
+      label: categories.find((c) => c.id === id)?.name ?? "Department",
+      href: without({ categoryIds: filters.categoryIds.filter((other) => other !== id) }),
     })),
-    ...(filters.onSale ? [{ label: "On sale", href: productFiltersHref({ ...base, onSale: false }) }] : []),
-    ...(filters.inStock ? [{ label: "In stock", href: productFiltersHref({ ...base, inStock: false }) }] : []),
-    ...(filters.minCents !== null || filters.maxCents !== null
-      ? [{ label: priceLabel(filters.minCents, filters.maxCents), href: productFiltersHref({ ...base, minCents: null, maxCents: null }) }]
-      : []),
+    ...hues.map((hue) => ({ label: hue.name, href: without({ options: filters.options.filter((option) => !hue.options.includes(option)) }) })),
+    ...single.map((option) => ({ label: value(option), href: without({ options: filters.options.filter((other) => other !== option) }) })),
+    ...filters.facts.map((fact) => ({ label: value(fact), href: without({ facts: filters.facts.filter((other) => other !== fact) }) })),
+    ...(range ? [{ label: range, href: without({ minCents: null, maxCents: null }) }] : []),
+    ...(filters.inStock ? [{ label: "In stock", href: without({ inStock: false }) }] : []),
+    ...(filters.onSale ? [{ label: "On sale", href: without({ onSale: false }) }] : []),
   ];
 
   if (chips.length === 0) return null;
 
-  const clearAll = productFiltersHref(clearedFilters(filters));
-
   return (
-    <ul className="flex flex-wrap items-center gap-2" aria-label="Filters in use">
+    <ul className="flex flex-wrap items-center gap-2 max-lg:hidden" aria-label="Filters in use">
       {chips.map((chip) => (
-        <li key={chip.label}>
+        <li key={chip.href}>
           <Link
             href={chip.href}
-            className="inline-flex h-8 items-center gap-2 rounded-full border border-glow-violet/50 bg-glow-violet/14 pl-3 pr-1.5 text-[13px] font-medium text-accent-ink transition-colors hover:bg-glow-violet/24"
+            scroll={false}
+            onClick={() => document.getElementById("product-count")?.focus()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface-3 pl-3.5 pr-2.5 text-[14.5px] font-medium transition-colors hover:bg-chip"
           >
             {chip.label}
-            <span aria-hidden className="grid size-[18px] place-items-center rounded-full bg-foreground/12">
-              <X className="size-3" />
-            </span>
-            <span className="sr-only">(remove this filter)</span>
+            <X className="size-[15px]" aria-hidden />
+            <span className="sr-only">, remove</span>
           </Link>
         </li>
       ))}
-      <li className="lg:hidden">
-        <Link href={clearAll} className="px-1 text-[13px] text-muted-foreground underline underline-offset-3 hover:text-foreground">
-          Clear all
-        </Link>
-      </li>
     </ul>
   );
-}
-
-function priceLabel(minCents: number | null, maxCents: number | null): string {
-  if (minCents !== null && maxCents !== null) return `${formatMoney(minCents)} – ${formatMoney(maxCents)}`;
-  if (minCents !== null) return `From ${formatMoney(minCents)}`;
-  return `Up to ${formatMoney(maxCents ?? 0)}`;
 }

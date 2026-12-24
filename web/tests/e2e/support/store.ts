@@ -9,7 +9,7 @@ export function uniqueEmail(who: string): string {
   return `${who}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;
 }
 
-export const shippingAddress = { name: "Robin Example", line1: "2 Palette Road", city: "Austin", state: "Texas", zip: "78701" };
+export const shippingAddress = { name: "Robin Example", line1: "2 Garden Road", city: "Austin", state: "Texas", zip: "78701" };
 
 // Adds the first product that's in stock to the bag, from the shop, and returns its name
 export async function addSomethingToBag(page: Page): Promise<string> {
@@ -34,7 +34,18 @@ export async function fillAddress(page: Page) {
 // Pays on the payment step with Stripe's test card, and waits for the confirmation page
 export async function payWithTestCard(page: Page) {
   const card = page.frameLocator('iframe[title*="Secure payment"]').first();
-  await card.locator('input[name="number"]').fill("4242424242424242", { timeout: 60_000 });
+  const number = card.locator('input[name="number"]');
+  // Stripe can drop a number typed while its form is still loading, so this goes on once the number has stayed
+  await expect
+    .poll(
+      async () => {
+        if ((await number.inputValue()) === "4242 4242 4242 4242") return true;
+        await number.fill("4242424242424242");
+        return false;
+      },
+      { intervals: [750], timeout: 60_000 },
+    )
+    .toBe(true);
   await card.locator('input[name="expiry"]').fill("12 / 34");
   await card.locator('input[name="cvc"]').fill("123");
   const zip = card.locator('input[name="postalCode"]');
@@ -80,7 +91,7 @@ export async function signUp(page: Page, email: string, password = newPassword) 
   await page.waitForURL((url) => url.pathname !== "/sign-up");
 }
 
-export const newPassword = "Paint-Brush-2026!";
+export const newPassword = "Quiet-Harbor-2026!";
 
 export async function signIn(page: Page, { email, password }: { email: string; password: string }) {
   await page.goto("/sign-in");

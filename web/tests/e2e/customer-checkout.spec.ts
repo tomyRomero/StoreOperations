@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { emailTo, linkIn } from "./support/mail";
 import { addSomethingToBag, confirmedOrderNumber, fillAddress, payWithTestCard, signUp, uniqueEmail } from "./support/store";
 
-test("a new customer signs up, checks out and finds the order in their account", async ({ page }) => {
+test("a new customer signs up, checks out and finds the order in their account", { tag: ["@stripe", "@mail"] }, async ({ page }) => {
   const email = uniqueEmail("customer");
   await signUp(page, email);
   const product = await addSomethingToBag(page);

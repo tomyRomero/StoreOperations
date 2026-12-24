@@ -14,6 +14,7 @@ public static class PaymentsServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddSingleton<IPayments, StripePayments>();
+        services.AddHostedService<PaymentRecoveryWorker>();
         return services;
     }
 }

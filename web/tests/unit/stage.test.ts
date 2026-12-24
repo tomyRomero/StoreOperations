@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Product } from "@/lib/api/types";
-import { stageProducts } from "@/lib/stage";
+import { bySaving, stageProducts } from "@/lib/stage";
 
 const product = (id: number, priceCents: number, compareAtPriceCents: number | null = null) => ({ id, priceCents, compareAtPriceCents }) as Product;
 const ids = (products: Product[]) => products.map((p) => p.id);
 
 describe("stageProducts", () => {
   it("puts the biggest saving first, then the newest", () => {
-    const deals = [product(1, 900, 1000), product(2, 500, 1000)];
+    const deals = [product(1, 900, 1000), product(2, 500, 1000)].toSorted(bySaving);
     expect(ids(stageProducts(deals, [product(7, 100), product(8, 100)]))).toEqual([2, 1, 7]);
   });
 

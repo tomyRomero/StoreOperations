@@ -1,54 +1,37 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { DailyRevenue } from "@/lib/api/types";
 import { labelIndexes, niceTicks } from "@/lib/dashboard";
-import { formatMoney, formatMoneyShort } from "@/lib/money";
+import { plural } from "@/lib/format";
+import { formatMoney, formatMoneyBrief } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
-const height = 240;
-const margin = { top: 12, right: 16, bottom: 28, left: 52 };
 const shortDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const longDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 
-function readout(point: DailyRevenue) {
-  return `${longDay.format(day(point.date))}: ${formatMoney(point.revenueCents)} from ${point.orders} order${point.orders === 1 ? "" : "s"}`;
-}
-
-// Sales per day as a line with a soft fill. The crosshair snaps to the nearest day under the pointer,
-// and the arrow keys step through the days for keyboard and screen reader users. Every value is also
-// in the table below the chart, so nothing depends on hovering.
+// Sales per day as a line with a soft fill, over a dashed one for the same days of the period before. The crosshair snaps
+// to the nearest day under the pointer, and the arrow keys step through the days for keyboard and screen reader users.
+// The last day is still running, so it's a dot of its own: joined to the line it would read as a fall.
+// Places are shares of the plot, so it's as wide as its card without being measured.
 export function SalesChart({ days }: { days: DailyRevenue[] }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const plot = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<number | null>(null);
 
-  // Drawn in real pixels at the card's width, so lines and text never stretch
-  useEffect(() => {
-    const element = frame.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
   const n = days.length;
-  const ticks = niceTicks(Math.max(...days.map((d) => d.revenueCents), 0));
+  const ticks = niceTicks(Math.max(...days.flatMap((d) => [d.revenueCents, d.previousRevenueCents]), 0));
   const top = ticks.length > 1 ? ticks[ticks.length - 1] : 1;
-  const plotWidth = Math.max(width - margin.left - margin.right, 0);
-  const plotHeight = height - margin.top - margin.bottom;
-  const x = (i: number) => margin.left + (n > 1 ? (i * plotWidth) / (n - 1) : plotWidth / 2);
-  const y = (cents: number) => margin.top + plotHeight - (cents / top) * plotHeight;
-  const baseline = margin.top + plotHeight;
+  const x = (i: number) => (n > 1 ? (i * 100) / (n - 1) : 50);
+  const y = (cents: number) => 100 - (cents / top) * 100;
 
-  const line = days.map((d, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(d.revenueCents)}`).join("");
-  const area = n > 0 ? `${line}L${x(n - 1)},${baseline}L${x(0)},${baseline}Z` : "";
-  const labels = labelIndexes(n, Math.max(2, Math.floor(plotWidth / 64)));
+  const pathOf = (drawn: DailyRevenue[], cents: (d: DailyRevenue) => number) => drawn.map((d, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(cents(d))}`).join("");
+  const line = pathOf(days.slice(0, -1), (d) => d.revenueCents);
+  const area = n > 1 ? `${line}L${x(n - 2)},100L0,100Z` : "";
 
   const nearest = (clientX: number) => {
-    const left = frame.current?.getBoundingClientRect().left ?? 0;
-    const i = n > 1 ? Math.round(((clientX - left - margin.left) / plotWidth) * (n - 1)) : 0;
-    return Math.min(Math.max(i, 0), n - 1);
+    const { left, width } = plot.current!.getBoundingClientRect();
+    return Math.min(Math.max(Math.round(((clientX - left) / width) * (n - 1)), 0), n - 1);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -60,11 +43,9 @@ export function SalesChart({ days }: { days: DailyRevenue[] }) {
   };
 
   const point = active === null ? null : days[active];
-  const flip = active !== null && x(active) > width * 0.6;
 
   return (
     <div
-      ref={frame}
       tabIndex={0}
       role="group"
       aria-label="Sales per day. Use the left and right arrow keys to read each day."
@@ -73,58 +54,68 @@ export function SalesChart({ days }: { days: DailyRevenue[] }) {
       onBlur={() => setActive(null)}
       onPointerMove={(event) => setActive(nearest(event.clientX))}
       onPointerLeave={() => setActive(null)}
-      className="relative touch-pan-y rounded-sm"
-      style={{ height }}
+      className="@container touch-pan-y rounded-sm pb-7.5 pr-1 pt-2.5"
+      // Room for the widest amount beside the plot
+      style={{ paddingLeft: 14 + 8 * Math.max(...ticks.map((tick) => formatMoneyBrief(tick).length)) }}
     >
-      {width > 0 && n > 0 && (
-        <svg width={width} height={height} aria-hidden className="block overflow-visible">
+      <div ref={plot} className="relative h-51.5 @max-sm:h-42">
+        <svg aria-hidden className="block size-full overflow-visible">
           {ticks.map((tick) => (
             <g key={tick}>
-              <line x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} className="stroke-border" strokeWidth={1} />
-              <text x={margin.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">
-                {formatMoneyShort(tick)}
+              <line x2="100%" y1={`${y(tick)}%`} y2={`${y(tick)}%`} className="stroke-border" strokeWidth={1} />
+              <text x={-10} y={`${y(tick)}%`} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-sm tabular-nums">
+                {formatMoneyBrief(tick)}
               </text>
             </g>
           ))}
-          {labels.map((i) => (
+          {/* Every second one where there's little room; the first and the last always show */}
+          {labelIndexes(n, 7).map((i, place) => (
             <text
               key={i}
-              x={x(i)}
-              y={height - 6}
-              textAnchor={i === 0 && n > 1 ? "start" : i === n - 1 && n > 1 ? "end" : "middle"}
-              className="fill-muted-foreground text-xs"
+              x={`${x(i)}%`}
+              y="100%"
+              dy={24}
+              textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
+              className={cn("fill-muted-foreground text-sm", place % 2 === 1 && "@max-sm:hidden")}
             >
               {shortDay.format(day(days[i].date))}
             </text>
           ))}
-          <path d={area} className="fill-accent" fillOpacity={0.1} />
-          <path d={line} className="stroke-accent" fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" className="overflow-visible *:[vector-effect:non-scaling-stroke]">
+            <path d={area} className="fill-accent" fillOpacity={0.1} />
+            <path d={pathOf(days, (d) => d.previousRevenueCents)} className="stroke-muted-foreground" strokeWidth={1.5} strokeDasharray="3 4" opacity={0.75} />
+            <path d={line} className="stroke-accent" strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />
+          </svg>
+          {n > 0 && <circle cx={`${x(n - 1)}%`} cy={`${y(days[n - 1].revenueCents)}%`} r={3.5} className="fill-card stroke-accent" strokeWidth={2} />}
           {active !== null && (
             <g>
-              <line x1={x(active)} x2={x(active)} y1={margin.top} y2={baseline} className="stroke-foreground/40" strokeWidth={1} />
-              <circle cx={x(active)} cy={y(days[active].revenueCents)} r={5} className="fill-accent stroke-card" strokeWidth={2} />
+              <line x1={`${x(active)}%`} x2={`${x(active)}%`} y2="100%" className="stroke-foreground/40" strokeWidth={1} />
+              <circle cx={`${x(active)}%`} cy={`${y(days[active].revenueCents)}%`} r={5} className="fill-accent stroke-card" strokeWidth={2} />
             </g>
           )}
         </svg>
-      )}
 
-      {point && active !== null && (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute top-0 z-10 grid gap-0.5 rounded-xl border bg-card px-3 py-2 text-sm whitespace-nowrap shadow-md"
-          style={{ left: x(active), transform: flip ? "translateX(calc(-100% - 12px))" : "translateX(12px)" }}
-        >
-          <span className="font-semibold">{formatMoney(point.revenueCents)}</span>
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="h-0.5 w-3 rounded-full bg-accent" />
-            {longDay.format(day(point.date))} · {point.orders} order{point.orders === 1 ? "" : "s"}
-          </span>
-        </div>
-      )}
+        {point && active !== null && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -top-2.5 z-10 whitespace-nowrap rounded-[9px] bg-primary px-3 py-2 text-sm leading-snug text-primary-foreground tabular-nums"
+            style={{ left: `${x(active)}%`, transform: x(active) > 60 ? "translateX(calc(-100% - 12px))" : "translateX(12px)" }}
+          >
+            <span className="block font-semibold">{formatMoney(point.revenueCents)}</span>
+            <span className="block">
+              {longDay.format(day(point.date))}, {plural(point.orders, "order")}
+            </span>
+            <span className="block opacity-75">
+              {formatMoney(point.previousRevenueCents)} {n} days earlier
+            </span>
+          </div>
+        )}
+      </div>
 
       {/* What the crosshair shows, read out as the arrow keys move it */}
       <p className="sr-only" aria-live="polite">
-        {point ? readout(point) : ""}
+        {point &&
+          `${longDay.format(day(point.date))}: ${formatMoney(point.revenueCents)} from ${plural(point.orders, "order")}, ${formatMoney(point.previousRevenueCents)} ${n} days earlier`}
       </p>
     </div>
   );

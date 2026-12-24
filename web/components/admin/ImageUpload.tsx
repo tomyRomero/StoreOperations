@@ -1,27 +1,54 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { ImagePlus, LoaderCircle } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/browser";
 import { fieldErrors, problemMessage } from "@/lib/api/problems";
+import { cn } from "@/lib/utils";
 
 const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 5 * 1024 * 1024;
 
-type Props = {
-  // The image already saved, if any
-  imageUrl: string | null;
+let running = 0;
+const listeners = new Set<() => void>();
+
+function count(change: number) {
+  running += change;
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+// Whether an image is still on its way, so not in the form yet
+export const useUploading = () => useSyncExternalStore(subscribe, () => running > 0, () => false);
+
+type PickerProps = {
+  // What the image is for, read out with the button's words: "Logo: replace image"
   label: string;
-  onUploaded: (key: string) => void;
+  // Still says it's busy until this is done with the new image
+  onUploaded: (key: string, url: string, file: File) => void | Promise<void>;
   onError: (message: string) => void;
+  disabled?: boolean;
+  invalid?: boolean;
+  className?: string;
+  children: (uploading: boolean) => React.ReactNode;
 };
 
-// Uploads as soon as a file is chosen; the form then saves the key the API returns
-export function ImageUpload({ imageUrl, label, onUploaded, onError }: Props) {
-  const [preview, setPreview] = useState(imageUrl);
+// A real file input, shown as whatever is in it. It uploads as soon as a file is chosen; the form then saves the key
+// the API returns.
+export function ImagePicker({ label, onUploaded, onError, disabled, invalid, className, children }: PickerProps) {
   const [uploading, setUploading] = useState(false);
   const inputId = useId();
+  useEffect(() => {
+    if (!uploading) return;
+    count(1);
+    return () => count(-1);
+  }, [uploading]);
 
   const upload = async (file: File) => {
     // The API checks both too; checking here first gives a clear message without sending 5 MB for nothing
@@ -37,55 +64,86 @@ export function ImageUpload({ imageUrl, label, onUploaded, onError }: Props) {
         return form;
       },
     });
+    if (data) await onUploaded(data.key, data.url, file);
+    else onError(fieldErrors(error).file ?? problemMessage(error));
     setUploading(false);
-
-    if (!data) {
-      onError(fieldErrors(error).file ?? problemMessage(error));
-      return;
-    }
-    setPreview(data.url);
-    onUploaded(data.key);
   };
 
   return (
-    <div className="flex items-center gap-4">
-      <div className="relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
-        {preview ? (
-          <Image src={preview} alt="The chosen image" fill sizes="96px" className="object-cover" />
-        ) : (
-          <ImagePlus className="size-6 text-muted-foreground" aria-hidden />
+    <>
+      {/* Not disabled while it uploads: that would take the focus from it */}
+      <input
+        id={inputId}
+        type="file"
+        aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-busy={uploading || undefined}
+        accept={allowedTypes.join(",")}
+        disabled={disabled}
+        className="peer sr-only"
+        onClick={(event) => uploading && event.preventDefault()}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void upload(file);
+          event.target.value = "";
+        }}
+      />
+      <label
+        htmlFor={inputId}
+        className={cn(
+          "cursor-pointer peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-60",
+          className
         )}
-        {uploading && (
-          <span className="absolute inset-0 flex items-center justify-center bg-card/70">
-            <LoaderCircle className="size-6 animate-spin" aria-hidden />
-            <span className="sr-only">Uploading</span>
-          </span>
-        )}
+      >
+        {children(uploading)}
+      </label>
+    </>
+  );
+}
+
+export function Uploading() {
+  return (
+    <span className="absolute inset-0 grid place-items-center bg-card/70">
+      <LoaderCircle className="size-6 animate-spin" aria-hidden />
+      <span className="sr-only">Uploading</span>
+    </span>
+  );
+}
+
+type Props = Pick<PickerProps, "onUploaded" | "onError" | "invalid"> & {
+  // The image chosen so far, if any
+  imageUrl: string | null;
+  label: string;
+  help?: string;
+  // Stands in the frame while there's no image
+  empty?: React.ReactNode;
+  // The picture's size and shape
+  frameClassName?: string;
+  // Beside the button, such as one that takes the image away
+  children?: React.ReactNode;
+  className?: string;
+};
+
+// A picture, and the button that chooses it
+export function ImageUpload({ imageUrl, label, help = "JPEG, PNG or WebP, up to 5 MB", empty = <ImagePlus className="size-6 text-muted-foreground" aria-hidden />, frameClassName = "size-24", className, children, ...picker }: Props) {
+  return (
+    <div className={cn("flex items-center gap-4", className)}>
+      <div className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-lg border bg-muted", frameClassName)}>
+        {imageUrl ? <Image src={imageUrl} alt="" fill sizes="336px" className="object-contain" /> : empty}
       </div>
-      <div className="grid gap-1.5">
+      <div className="grid min-w-0 gap-1.5">
         <span className="text-sm font-semibold">{label}</span>
-        {/* The real file input, styled as a button through its label */}
-        <input
-          id={inputId}
-          type="file"
-          // Says what the image is for, and still contains the button's visible words
-          aria-label={`${label}: ${preview ? "replace image" : "choose image"}`}
-          accept={allowedTypes.join(",")}
-          disabled={uploading}
-          className="peer sr-only"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void upload(file);
-            event.target.value = "";
-          }}
-        />
-        <label
-          htmlFor={inputId}
-          className="inline-flex h-9 w-fit cursor-pointer items-center rounded-md border-[1.5px] border-foreground px-3 text-sm font-semibold transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-60 hover:bg-muted"
-        >
-          {preview ? "Replace image" : "Choose image"}
-        </label>
-        <p className="text-xs text-muted-foreground">JPEG, PNG or WebP, up to 5 MB</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <ImagePicker
+            {...picker}
+            label={`${label}: ${imageUrl ? "replace image" : "choose image"}`}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
+          >
+            {(uploading) => (uploading ? "Uploading…" : imageUrl ? "Replace image" : "Choose image")}
+          </ImagePicker>
+          {children}
+        </div>
+        <p className="text-sm text-muted-foreground">{help}</p>
       </div>
     </div>
   );

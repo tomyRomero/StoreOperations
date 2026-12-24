@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace StoreOps.Api.Domain;
 
-// A paid order. Created only by the Stripe webhook, from a completed checkout.
+// A paid order. Created only by OrderPlacement, from a checkout Stripe says is paid.
 public class Order : IUpdatedAt
 {
     public int Id { get; set; }
@@ -36,6 +36,16 @@ public class Order : IUpdatedAt
     public required string StripePaymentIntentId { get; set; }
     public required string StripeTaxCalculationId { get; set; }
     public string? StripeTaxTransactionId { get; set; }
+
+    // Stripe still has to record the sale's tax or, once cancelled or refunded, give the money back
+    public bool StripePending { get; set; }
+
+    // What Stripe has returned to the customer, and what their bank is claiming back or has taken
+    public int RefundedCents { get; set; }
+    public int DisputedCents { get; set; }
+
+    // What a cancellation or a refund still gives back
+    public int UnrefundedCents => TotalCents - RefundedCents;
 
     public Carrier? Carrier { get; set; }
     public string? TrackingNumber { get; set; }
@@ -74,11 +84,12 @@ public class Order : IUpdatedAt
 public class OrderLine
 {
     public int OrderId { get; set; }
-    public int ProductId { get; set; }
-    public Product Product { get; set; } = null!;
+    public int VariantId { get; set; }
+    public ProductVariant Variant { get; set; } = null!;
 
     // What the customer saw and paid, fixed at purchase time
     public required string ProductName { get; set; }
+    public required string VariantName { get; set; }
     public int UnitPriceCents { get; set; }
     public required string ImageKey { get; set; }
     public int Quantity { get; set; }

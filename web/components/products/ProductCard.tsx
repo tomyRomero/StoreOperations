@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { Product } from "@/lib/api/types";
-import { formatMoney, percentOff } from "@/lib/money";
+import { formatMoneyBrief, savingOf, startingPrice } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { ProductStage } from "./ProductStage";
 import { QuickAddButton } from "./QuickAddButton";
+import { Swatch } from "./Swatch";
 
 type Props = {
   product: Product;
@@ -10,64 +12,71 @@ type Props = {
   lowStockThreshold: number;
   // For the first row of a list, which is likely the largest image on screen when the page opens
   priority?: boolean;
+  // Given about half the page instead of a quarter
+  wide?: boolean;
 };
 
-const pill = "inline-flex h-7 items-center rounded-full border border-foreground/14 bg-foreground/10 px-3 font-mono text-xs font-medium backdrop-blur-md";
+// The most colors a card shows; the rest are a number
+const mostColors = 5;
 
-// The name's link is stretched over the whole card. The "+" sits on top of it, outside the link, so
-// there's never a button inside a link.
-export function ProductCard({ product, lowStockThreshold, priority = false }: Props) {
-  const soldOut = product.stock <= 0;
+// The name's link is stretched over the whole card. The quick button sits on top of it, outside the link,
+// so there's never a button inside a link.
+export function ProductCard({ product, lowStockThreshold, priority = false, wide = false }: Props) {
   const regular = product.compareAtPriceCents;
-  const saving = regular !== null && regular > product.priceCents ? percentOff(product.priceCents, regular) : 0;
-  const lowStock = !soldOut && product.stock <= lowStockThreshold;
+  const colors = product.options.find((option) => option.values.some((value) => value.swatch))?.values ?? [];
+  const flag = flagFor(product, lowStockThreshold);
 
   return (
-    <article className="group relative overflow-hidden rounded-[28px] border bg-card transition-[border-color,translate] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] hover:-translate-y-1 hover:border-foreground/22 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-4 has-[a:focus-visible]:outline-ring">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-card border bg-card has-[h3_a:focus-visible]:outline-3 has-[h3_a:focus-visible]:outline-offset-3 has-[h3_a:focus-visible]:outline-ring">
       <ProductStage
-        productId={product.id}
         imageUrl={product.imageUrl}
-        sizes="(min-width: 1280px) 320px, (min-width: 768px) 30vw, 46vw"
+        light={product.light}
+        isCutOut={product.isCutOut}
+        sizes={wide ? "(min-width: 768px) 50vw, 92vw" : "(min-width: 1280px) 330px, (min-width: 768px) 30vw, 46vw"}
         priority={priority}
-        dimmed={soldOut}
-        className="aspect-[5/6]"
-      >
-        {(saving > 0 || lowStock) && (
-          // The price line and the product page say the same in words
-          <span aria-hidden className="absolute left-4 top-4 flex flex-wrap gap-1.5">
-            {saving > 0 && <span className={`${pill} text-sale`}>−{saving}%</span>}
-            {lowStock && <span className={`${pill} text-warning`}>Only {product.stock} left</span>}
-          </span>
-        )}
-      </ProductStage>
+        // On a phone the flag is as wide as most goods, so they stand below it
+        className={cn("aspect-(--card-aspect,1/1.02) w-full p-2.5 lg:p-5", flag && "max-lg:pt-9")}
+      />
 
-      <div className="flex items-center justify-between gap-2 border-t border-foreground/6 px-3.5 pb-3.5 pt-3 sm:gap-3 sm:px-5 sm:pb-5 sm:pt-4">
-        <div className="grid min-w-0 gap-1">
-          <h3 className="line-clamp-2 font-sans text-[15px] font-semibold leading-snug sm:text-base">
-            <Link href={`/products/${product.id}`} className="outline-none after:absolute after:inset-0">
-              {product.name}
-            </Link>
-          </h3>
-          <p className="text-[13px] tabular-nums text-muted-foreground sm:text-sm">
-            {regular !== null && saving > 0 ? (
-              <>
-                <span className="sr-only">Was {formatMoney(regular)}, now </span>
-                <span className="font-semibold text-sale">{formatMoney(product.priceCents)}</span> <s aria-hidden className="text-faint">{formatMoney(regular)}</s>
-              </>
-            ) : (
-              formatMoney(product.priceCents)
-            )}
-            {lowStock && <span className="sr-only">. Only {product.stock} left</span>}
-          </p>
-        </div>
-        {soldOut ? (
-          <span className="inline-flex h-7 shrink-0 items-center rounded-full border border-foreground/12 px-2.5 font-mono text-[11px] font-medium text-muted-foreground sm:h-8 sm:px-3 sm:text-xs">
-            Sold out
-          </span>
-        ) : (
-          <QuickAddButton productId={product.id} name={product.name} className="max-sm:size-9" />
-        )}
+      <div className={cn("flex flex-1 flex-col gap-0.5 px-3.5 pb-2 max-lg:justify-between lg:pb-4 lg:pl-5 lg:pr-18", product.isCutOut ? "pt-0.5" : "pt-3 lg:pt-3.5")}>
+        <h3 className="font-sans text-[15.5px] font-medium leading-[1.3] tracking-[-0.01em] [overflow-wrap:anywhere] lg:text-base">
+          <Link href={`/products/${product.id}`} className="outline-none after:absolute after:inset-0">
+            <span className="line-clamp-3">{product.name}</span>
+          </Link>
+        </h3>
+        <p className="flex min-h-11 flex-wrap content-center items-center gap-x-2 pr-11.5 font-medium leading-snug tabular-nums lg:min-h-0 lg:pr-0">
+          {regular !== null && <span className="sr-only">Was {formatMoneyBrief(regular)}, now </span>}
+          <span className={cn(regular !== null && "text-sale")}>{startingPrice(product)}</span>
+          {regular !== null && (
+            <s aria-hidden className="font-normal text-muted-foreground">
+              {formatMoneyBrief(regular)}
+            </s>
+          )}
+        </p>
       </div>
+
+      {flag && (
+        <p className={cn("absolute left-3 top-3 rounded-full border bg-card/92 px-2.5 py-0.5 text-sm font-medium lg:left-4 lg:top-3.5", flag.color)}>{flag.text}</p>
+      )}
+      {colors.length > 0 && (
+        <p className={cn("absolute flex items-center gap-1.5 text-[13px] leading-none text-muted-foreground max-lg:sr-only", product.isCutOut ? "right-4 top-5" : "right-3 top-3.5 rounded-full bg-card/92 p-2")}>
+          <span className="sr-only">Comes in {colors.map((color) => color.name).join(", ")}</span>
+          {colors.slice(0, mostColors).map((color) => (
+            <Swatch key={color.name} color={color.swatch} className="size-3" />
+          ))}
+          {colors.length > mostColors && <span aria-hidden>+{colors.length - mostColors}</span>}
+        </p>
+      )}
+      <QuickAddButton product={product} className="absolute bottom-2 right-2 size-11 lg:bottom-4.5 lg:right-4 lg:size-10" />
     </article>
   );
+}
+
+// The one thing worth saying before the name: it's gone, it's nearly gone, or it's cheaper than it was
+function flagFor(product: Product, lowStockThreshold: number): { text: string; color?: string } | null {
+  if (product.stock <= 0) return { text: "Sold out" };
+  if (product.stock <= lowStockThreshold) return { text: `Only ${product.stock} left`, color: "text-warning" };
+  if (!product.onDeal) return null;
+  const saving = savingOf(product);
+  return { text: saving > 0 ? `${saving}% off` : "On sale", color: "text-sale" };
 }

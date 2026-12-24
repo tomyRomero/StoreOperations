@@ -2,36 +2,26 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-// Below 1280px a wide table scrolls sideways inside its own box, so the page itself never does. From
-// 1280px every console table fits, and without that box the header row can stay in view (TableHeader).
+// The console's tables. On a phone the heads go and each row becomes a small grid of three columns (what you tick,
+// what it is, what it comes to), so a list never scrolls sideways; each cell says where it goes there.
 function Table({ className, ...props }: React.ComponentProps<"table">) {
-  return (
-    <div className="relative w-full max-xl:overflow-x-auto">
-      <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
-    </div>
-  );
+  return <table className={cn("w-full text-left phone:block", className)} {...props} />;
 }
 
 function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
-  // Stays under the console's top bar (h-14) while the rows scroll. A card around the table clips with
-  // overflow-clip (and min-w-0, so it can still shrink), not overflow-hidden, which would hold the header
-  // inside the card.
-  return <thead className={cn("bg-muted xl:sticky xl:top-14 xl:z-10 [&_tr]:border-b", className)} {...props} />;
+  return <thead className={cn("phone:hidden", className)} {...props} />;
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
-  return <tbody className={cn("[&_tr:last-child]:border-0", className)} {...props} />;
+  return <tbody className={cn("phone:block [&_tr:last-child]:border-0", className)} {...props} />;
 }
 
-function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
-  return <tfoot className={cn("border-t bg-muted font-semibold [&>tr]:last:border-b-0", className)} {...props} />;
-}
-
+// Its RowLink covers the whole row
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   return (
     <tr
       className={cn(
-        "border-b transition-colors duration-[120ms] hover:bg-muted/50 data-[state=selected]:bg-accent-subtle",
+        "relative border-b transition-colors duration-[120ms] has-[a[data-row]]:hover:bg-muted/55 data-[state=selected]:bg-accent-subtle phone:grid phone:grid-cols-[auto_minmax(0,1fr)_auto] phone:items-center phone:gap-x-3 phone:gap-y-0.5 phone:px-4 phone:py-3.5",
         className
       )}
       {...props}
@@ -42,21 +32,15 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
 function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
     <th
-      className={cn(
-        "h-11 px-4 text-left align-middle text-xs font-semibold text-muted-foreground [&:has([role=checkbox])]:pr-0",
-        className
-      )}
+      scope="col"
+      className={cn("h-10 whitespace-nowrap border-b px-3 text-sm font-medium text-muted-foreground first:pl-5 last:pr-5", className)}
       {...props}
     />
   );
 }
 
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return <td className={cn("px-4 py-3 align-middle [&:has([role=checkbox])]:pr-0", className)} {...props} />;
+  return <td className={cn("px-3 py-2.5 first:pl-5 last:pr-5 phone:p-0!", className)} {...props} />;
 }
 
-function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {
-  return <caption className={cn("mt-4 text-sm text-muted-foreground", className)} {...props} />;
-}
-
-export { Table, TableHeader, TableBody, TableFooter, TableHead, TableRow, TableCell, TableCaption };
+export { Table, TableHeader, TableBody, TableHead, TableRow, TableCell };

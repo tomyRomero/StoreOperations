@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StoreSettings } from "@/lib/api/types";
-import { countOf, heroCopy, paragraphs, socialLinksOf, splitLastWords } from "@/lib/storefront";
+import { countOf, heroCopy, paragraphs, socialLinksOf } from "@/lib/storefront";
 import { applyDraft, decodeDraft, encodeDraft, type StorefrontDraft } from "@/lib/storefront-draft";
 
 const settings = (storefront: Partial<StoreSettings["storefront"]> = {}) =>
@@ -41,6 +41,11 @@ const draft: StorefrontDraft = {
   heroHighlight: null,
   heroText: null,
   heroButtonLabel: null,
+  heroImageUrl: "/api/images/images/0123456789abcdef0123456789abcdef.jpg",
+  heroImageDarkUrl: null,
+  heroTallImageUrl: null,
+  heroTallImageDarkUrl: null,
+  underPriceCents: 5000,
   homeSections: ["new_in"],
   aboutText: null,
   contactPhone: null,
@@ -52,7 +57,6 @@ describe("the storefront's words", () => {
   it("counts in the store's own noun", () => {
     expect(countOf(1, settings({ productNoun: "supply", productNounPlural: "supplies" }))).toBe("1 supply");
     expect(countOf(1204, settings({ productNoun: "supply", productNounPlural: "supplies" }))).toBe("1,204 supplies");
-    expect(countOf(2, null)).toBe("2 products");
   });
 
   it("builds a new store's hero from its name", () => {
@@ -63,11 +67,6 @@ describe("the storefront's words", () => {
   it("splits text into paragraphs at blank lines", () => {
     expect(paragraphs("One.\n\n  Two\nstill two.\n\n\n")).toEqual(["One.", "Two\nstill two."]);
     expect(paragraphs(null)).toEqual([]);
-  });
-
-  it("sets apart a headline's last words", () => {
-    expect(splitLastWords("Supplies for people who make things.")).toEqual(["Supplies for people who ", "make things."]);
-    expect(splitLastWords("Hello")).toEqual(["", "Hello"]);
   });
 
   it("lists only the social links a store filled in", () => {

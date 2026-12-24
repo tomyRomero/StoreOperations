@@ -1,8 +1,7 @@
 "use client";
 
 import { useForm, useWatch } from "react-hook-form";
-import { Check } from "lucide-react";
-import * as z from "zod";
+import * as z from "@/lib/validation/zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Button } from "../ui/button";
@@ -11,11 +10,11 @@ import { api } from "@/lib/api/browser";
 import { fieldErrors, problemMessage } from "@/lib/api/problems";
 import { newPassword } from "@/lib/validation/password";
 import { useCurrentUser } from "@/components/CurrentUserProvider";
-import { PasswordChecklist, PasswordInput } from "./PasswordInput";
+import { PasswordChecklist, PasswordInput, PasswordsMatch } from "./PasswordInput";
 
 const FormSchema = z
   .object({
-    password: z.string().min(1, "Enter your current password"),
+    password: z.string().min(1, "Enter your current password").max(128, "Use at most 128 characters"),
     newPassword: newPassword,
     confirmNewPassword: z.string().min(1, "Type the new password again"),
   })
@@ -55,7 +54,7 @@ export function ChangePasswordForm() {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
+      <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
         <FormField
           control={form.control}
           name="password"
@@ -78,8 +77,8 @@ export function ChangePasswordForm() {
               <FormControl>
                 <PasswordInput autoComplete="new-password" {...field} />
               </FormControl>
-              <PasswordChecklist value={typed} personal={user ? [user.username, user.email] : []} />
               <FormMessage />
+              <PasswordChecklist value={typed} personal={user ? [user.username, user.email] : []} />
             </FormItem>
           )}
         />
@@ -92,20 +91,12 @@ export function ChangePasswordForm() {
               <FormControl>
                 <PasswordInput autoComplete="new-password" {...field} />
               </FormControl>
-              {/* Says so as soon as the two agree, so nobody has to submit to find out */}
-              <p role="status" className="text-[13px] text-success">
-                {again && again === typed && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Check className="size-3.5" strokeWidth={3} aria-hidden />
-                    Matches
-                  </span>
-                )}
-              </p>
               <FormMessage />
+              <PasswordsMatch value={typed} again={again} />
             </FormItem>
           )}
         />
-        <Button type="submit" size="pill" className="mt-1 w-full shadow-glow" loading={form.formState.isSubmitting}>
+        <Button type="submit" size="pill" className="mt-1 justify-self-start" loading={form.formState.isSubmitting}>
           Update password
         </Button>
       </form>

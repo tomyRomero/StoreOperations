@@ -1,132 +1,143 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Mail } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AccountAccessButton } from "@/components/admin/customers/AccountAccessButton";
+import { RowLink } from "@/components/admin/list/RowLink";
+import { OrderTotal } from "@/components/admin/orders/OrderTotal";
+import { Panel, panelLink } from "@/components/admin/Panel";
 import { OrderStatusBadge } from "@/components/shared/OrderStatusBadge";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getAdminCustomer } from "@/lib/data/admin-customers";
 import { getAdminSettings } from "@/lib/data/admin-store";
-import { addressLines, formatDate } from "@/lib/format";
+import { addressLines, formatDate, formatMoment, personName } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
+import { idIn } from "@/lib/paging";
 
 type Props = { params: Promise<{ id: string }> };
 
 async function customerFor(props: Props) {
-  const id = Number((await props.params).id);
-  return Number.isInteger(id) && id > 0 ? getAdminCustomer(id) : null;
+  const id = idIn((await props.params).id);
+  return id ? getAdminCustomer(id) : null;
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
-  return { title: (await customerFor(props))?.username ?? "Customer" };
+  const customer = await customerFor(props);
+  return { title: customer ? personName(customer.username) : "Customer" };
 }
-
-const card = "rounded-xl border bg-card p-5 sm:p-6";
 
 export default async function CustomerPage(props: Props) {
   const [customer, settings] = await Promise.all([customerFor(props), getAdminSettings()]);
-  if (!customer || !settings) notFound();
+  if (!customer) notFound();
 
   const timeZone = settings.timeZoneId;
-  const figures = [
-    ["Orders", String(customer.orderCount)],
-    ["Spent", formatMoney(customer.spentCents)],
-    ["Account id", String(customer.id)],
-  ] as const;
+  const now = new Date();
 
   return (
     <>
       <AdminPageHeader
-        back={{ href: "/admin/customers", label: "All customers" }}
+        back={{ href: "/admin/customers", label: "Customers" }}
         title={
-          <span className="flex flex-wrap items-center gap-3">
-            {customer.username}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {personName(customer.username)}
             {customer.isAdmin && <Badge variant="accent">Admin</Badge>}
             {customer.isDisabled && <Badge variant="sale">Disabled</Badge>}
           </span>
         }
-        description={`${customer.email} · joined ${formatDate(customer.joinedAtUtc, timeZone)}`}
-        actions={
-          <>
-            <Button asChild variant="ghost">
-              <a href={`mailto:${customer.email}`}>
-                <Mail aria-hidden />
-                Email
-              </a>
-            </Button>
-            <AccountAccessButton customer={customer} />
-          </>
-        }
+        description={`Joined ${formatDate(customer.joinedAtUtc, timeZone)}`}
+        actions={<AccountAccessButton customer={customer} />}
       />
 
-      <dl className={`${card} mb-6 grid gap-6 sm:grid-cols-3`}>
-        {figures.map(([label, value]) => (
-          <div key={label} className="grid gap-1">
-            <dt className="text-sm font-semibold text-muted-foreground">{label}</dt>
-            <dd className="text-2xl font-semibold">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="-mt-4 mb-6 text-sm text-muted-foreground">Spent adds up the orders that weren&apos;t cancelled or refunded, shipping and tax included.</p>
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <section aria-labelledby="orders-heading" className={`${card} self-start`}>
-          <div className="mb-4 flex items-baseline justify-between gap-3">
-            <h2 id="orders-heading" className="text-h4">
-              Latest orders
-            </h2>
-            {customer.orderCount > 0 && (
-              <Link href={`/admin/orders?customer=${customer.id}`} className="text-sm font-semibold text-accent underline-offset-4 hover:underline">
-                All {customer.orderCount} orders
+      <div className="grid grid-cols-[minmax(0,1fr)_336px] items-start gap-4.5 max-[1180px]:grid-cols-[minmax(0,1fr)_300px] max-[1000px]:grid-cols-1 phone:gap-3.5">
+        <Panel
+          title="Latest orders"
+          aside={
+            customer.orderCount > customer.recentOrders.length && (
+              <Link href={`/admin/orders?customer=${customer.id}`} className={panelLink}>
+                See all {customer.orderCount.toLocaleString("en-US")}
               </Link>
-            )}
-          </div>
+            )
+          }
+        >
           {customer.recentOrders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No orders yet.</p>
+            <p className="border-t px-5 py-6 text-center text-muted-foreground">No orders yet.</p>
           ) : (
-            <ul className="divide-y">
-              {customer.recentOrders.map((order) => (
-                <li key={order.orderNumber} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
-                  <Link href={`/admin/orders/${order.orderNumber}`} className="font-semibold hover:underline">
-                    #{order.orderNumber}
-                  </Link>
-                  <OrderStatusBadge status={order.status} />
-                  <span className="text-sm text-muted-foreground">{formatDate(order.placedAtUtc, timeZone)}</span>
-                  <span className="ml-auto font-semibold tabular-nums">{formatMoney(order.totalCents)}</span>
-                </li>
-              ))}
-            </ul>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Order</TableHead>
+                  <TableHead>Placed</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="phone:border-t">
+                {customer.recentOrders.map((order) => (
+                  <TableRow key={order.orderNumber} className="phone:grid-cols-[minmax(0,1fr)_auto]">
+                    <TableCell>
+                      <RowLink href={`/admin/orders/${order.orderNumber}`}>{order.orderNumber}</RowLink>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap phone:col-start-1 phone:row-start-2 phone:text-sm phone:text-muted-foreground">
+                      {formatMoment(order.placedAtUtc, timeZone, now)}
+                    </TableCell>
+                    <TableCell className="phone:col-start-2 phone:row-start-2">
+                      <OrderStatusBadge status={order.status} />
+                    </TableCell>
+                    <TableCell className="text-right font-medium tabular-nums phone:col-start-2 phone:row-start-1">
+                      <OrderTotal order={order} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
-        </section>
+        </Panel>
 
-        <section aria-labelledby="addresses-heading" className={`${card} self-start`}>
-          <h2 id="addresses-heading" className="mb-4 text-h4">
-            Addresses
-          </h2>
-          {customer.addresses.length === 0 ? (
-            <p className="text-sm text-muted-foreground">None saved.</p>
-          ) : (
-            <ul className="grid gap-4 text-sm">
-              {customer.addresses.map((address) => (
-                <li key={address.id}>
-                  <address className="not-italic">
-                    <span className="flex items-center gap-2 font-semibold">
-                      {address.recipientName}
-                      {address.isDefault && <Badge variant="neutral">Default</Badge>}
-                    </span>
-                    {addressLines(address).map((line) => (
-                      <span key={line} className="block text-muted-foreground">
-                        {line}
+        <div className="grid gap-4.5 phone:gap-3.5">
+          <Panel title="Account">
+            <div className="grid gap-3.5 px-5 pb-5 phone:px-4">
+              <a href={`mailto:${customer.email}`} className={`w-fit [overflow-wrap:anywhere] ${panelLink}`}>
+                {customer.email}
+              </a>
+              <dl className="flex flex-wrap gap-x-7 gap-y-2 border-t pt-3.5">
+                {[
+                  { label: "Orders", value: customer.orderCount.toLocaleString("en-US") },
+                  { label: "Spent", value: formatMoney(customer.spentCents) },
+                ].map(({ label, value }) => (
+                  <div key={label}>
+                    <dt className="text-sm text-muted-foreground">{label}</dt>
+                    <dd className="text-[22px]/tight font-semibold tracking-[-0.03em] tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-sm text-muted-foreground">With shipping and tax, without cancelled and refunded orders.</p>
+            </div>
+          </Panel>
+          <Panel title="Addresses">
+            {customer.addresses.length === 0 ? (
+              <p className="px-5 pb-5 text-muted-foreground phone:px-4">None saved.</p>
+            ) : (
+              <ul className="pb-1">
+                {customer.addresses.map((address) => (
+                  <li key={address.id} className="border-t px-5 py-3.5 phone:px-4">
+                    <address className="not-italic leading-normal [overflow-wrap:anywhere]">
+                      <span className="flex flex-wrap items-center gap-2 font-medium">
+                        {address.recipientName}
+                        {address.isDefault && <Badge>Default</Badge>}
                       </span>
-                    ))}
-                  </address>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                      {addressLines(address).map((line) => (
+                        <span key={line} className="block text-muted-foreground">
+                          {line}
+                        </span>
+                      ))}
+                    </address>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
       </div>
     </>
   );

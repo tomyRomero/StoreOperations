@@ -1,0 +1,12 @@
+# Local settings, which can hold keys
+**/.env*
+node_modules
+.next
+tests
+test-results
+playwright-report
+coverage
+playwright.config.ts
+vitest.config.mts
+**/*.md
+**/*.tsbuildinfo

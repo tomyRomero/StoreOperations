@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { Cart } from "@/lib/api/types";
+import type { Cart, CartLine } from "@/lib/api/types";
 import { cartSavings, shippingFor, toFreeShipping, withQuantity } from "@/lib/cart";
 
-const line = (productId: number, priceCents: number, quantity: number) => ({
-  productId,
-  name: `Product ${productId}`,
+const line = (variantId: number, priceCents: number, quantity: number) => ({
+  variantId,
+  productId: 1,
+  name: "Sweater",
+  variantName: `Size ${variantId}`,
   priceCents,
   compareAtPriceCents: null,
   imageUrl: "/api/images/x.jpg",
+  light: null,
+  isCutOut: true,
   quantity,
   stock: 10,
   lineTotalCents: priceCents * quantity,
@@ -28,8 +32,17 @@ describe("withQuantity", () => {
   it("removes the line at zero", () => {
     const next = withQuantity(cart, 2, 0);
 
-    expect(next.lines.map((l) => l.productId)).toEqual([1]);
+    expect(next.lines.map((l) => l.variantId)).toEqual([1]);
     expect(next).toMatchObject({ itemCount: 2, subtotalCents: 1398 });
+  });
+
+  it("counts nothing that can't be bought", () => {
+    const soldOut: CartLine = { ...line(3, 9000, 2), compareAtPriceCents: 9900, issue: "out_of_stock" };
+    const next = withQuantity({ ...cart, lines: [...cart.lines, soldOut] }, 2, 0);
+
+    expect(next.lines).toHaveLength(2);
+    expect(next).toMatchObject({ itemCount: 2, subtotalCents: 1398 });
+    expect(cartSavings(next)).toBe(0);
   });
 });
 
@@ -45,10 +58,6 @@ describe("shippingFor", () => {
   it("is free from the threshold up", () => {
     expect(shippingFor(5000, threshold)).toBe(0);
   });
-
-  it("can't say without the settings", () => {
-    expect(shippingFor(3248, null)).toBeNull();
-  });
 });
 
 describe("toFreeShipping", () => {
@@ -63,7 +72,6 @@ describe("toFreeShipping", () => {
   it("has nothing to say without a threshold or when shipping is free anyway", () => {
     expect(toFreeShipping(1000, { shippingFlatRateCents: 1000, freeShippingThresholdCents: null })).toBeNull();
     expect(toFreeShipping(1000, { shippingFlatRateCents: 0, freeShippingThresholdCents: 7500 })).toBeNull();
-    expect(toFreeShipping(1000, null)).toBeNull();
   });
 });
 

@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 
 // Every email the store sends locally lands in Mailpit, which has an API for reading them
-export const mailpitUrl = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
+const mailpitUrl = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
 
 type Message = { ID: string; Subject: string };
 
@@ -12,7 +12,9 @@ export async function emailTo(address: string, subject: RegExp): Promise<{ subje
   await expect
     .poll(
       async () => {
-        const response = await fetch(`${mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`);
+        const response = await fetch(`${mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`).catch(() => {
+          throw new Error(`Couldn't reach Mailpit (${mailpitUrl}). Start it, or leave out the tests that need it with --grep-invert @mail.`);
+        });
         const { messages } = (await response.json()) as { messages: Message[] };
         found = messages.find((message) => subject.test(message.Subject));
         return found !== undefined;

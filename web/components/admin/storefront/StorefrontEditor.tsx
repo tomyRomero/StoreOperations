@@ -3,42 +3,60 @@
 import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Check, Monitor, Moon, Smartphone, Sun } from "lucide-react";
+import Image from "next/image";
+import { Check, Plus } from "lucide-react";
+import { ColorInput } from "@/components/admin/ColorInput";
+import { focusSection, MoveButtons } from "@/components/admin/EntryButtons";
 import { FormActions } from "@/components/admin/FormActions";
-import { ImageUpload } from "@/components/admin/ImageUpload";
-import { Button } from "@/components/ui/button";
+import { FormRefusal } from "@/components/admin/FormRefusal";
+import { ImagePicker, ImageUpload, Uploading } from "@/components/admin/ImageUpload";
+import { NativeSelect } from "@/components/admin/NativeSelect";
+import { panelLink } from "@/components/admin/Panel";
+import { PriceInput } from "@/components/admin/PriceInput";
+import { Segments } from "@/components/admin/Segments";
+import { useSave } from "@/components/admin/use-save";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "@/components/ui/use-toast";
 import { api } from "@/lib/api/browser";
-import { fieldErrors, problemMessage, type ApiProblem } from "@/lib/api/problems";
 import type { AdminStorefront, StoreThemeName } from "@/lib/api/types";
-import { accentFamily, contrast, isHexColor } from "@/lib/brand-colors";
+import { isHexColor } from "@/lib/brand-colors";
 import { homeSectionLabels } from "@/lib/storefront";
 import { encodeDraft } from "@/lib/storefront-draft";
 import { storeThemes } from "@/lib/themes";
+import { useTheme } from "@/lib/use-theme";
 import { cn } from "@/lib/utils";
-import { SwatchButton, ThemeSwatch, Toggle } from "./EditorControls";
-import { FormSchema, formFieldFor, initialValues, pages, socialFields, swatches, toDraft, toRequest, type Values } from "./storefront-form";
+import { LogoMark } from "@/components/brand/Logo";
+import { SwatchButton, ThemePicture } from "./EditorControls";
+import { FormSchema, formFieldFor, heroPhotos, initialValues, showsUnderPrice, socialFields, swatches, toDraft, toRequest, type Values } from "./storefront-form";
 import { StorefrontPreview } from "./StorefrontPreview";
+
+type Props = {
+  storefront: AdminStorefront;
+  // One to preview its page with; a store without products has none
+  productId: number | null;
+};
 
 // Theme and brand. The preview beside the form is the real storefront with the unsaved values, so
 // every change can be seen before it's published.
-export function StorefrontEditor({ storefront }: { storefront: AdminStorefront }) {
-  const router = useRouter();
+export function StorefrontEditor({ storefront, productId }: Props) {
   const defaults = useMemo(() => initialValues(storefront), [storefront]);
-  const form = useForm<Values>({ resolver: zodResolver(FormSchema), defaultValues: defaults });
+  const form = useForm<Values>({ resolver: zodResolver(FormSchema), defaultValues: defaults, shouldFocusError: false });
   const values = useWatch({ control: form.control }) as Values;
-  const [publishing, setPublishing] = useState(false);
-  const [device, setDevice] = useState<"desktop" | "phone">("desktop");
-  const [mode, setMode] = useState<"light" | "dark">("dark");
-  const [page, setPage] = useState<string>("/");
+  // As the console is, until the admin picks the other one
+  const { theme: consoleMode } = useTheme();
+  const [pickedMode, setMode] = useState<"light" | "dark" | null>(null);
+  const mode = pickedMode ?? consoleMode ?? "light";
+  const [page, setPage] = useState("/");
+  // A phone shows the form or the preview
+  const [view, setView] = useState<"form" | "preview">("form");
+  const [pickedDevice, setDevice] = useState<"desktop" | "phone" | null>(null);
+  const device = pickedDevice ?? (view === "preview" ? "phone" : "desktop");
 
-  // The fields that differ from the published store
-  const changed = (Object.keys(defaults) as (keyof Values)[]).filter((key) => JSON.stringify(values[key]) !== JSON.stringify(defaults[key]));
+  // Whether any of these fields differs from the published store
+  const changed = (keys: (keyof Values)[]) => keys.some((key) => JSON.stringify(values[key]) !== JSON.stringify(defaults[key]));
+  const unpublished = changed(Object.keys(defaults) as (keyof Values)[]);
 
   // Typing settles for a moment before the preview reloads
   const draft = toDraft(values, mode);
@@ -49,294 +67,327 @@ export function StorefrontEditor({ storefront }: { storefront: AdminStorefront }
     return () => clearTimeout(timer);
   }, [address]);
 
-  // Leaving with unpublished changes asks first
-  const dirty = changed.length > 0;
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
-  const onSubmit = async (v: Values) => {
-    setPublishing(true);
-    const { data, error } = await api.PUT("/api/admin/storefront", { body: toRequest(v, storefront.rowVersion) });
-    setPublishing(false);
-
-    if (data) {
-      toast({ variant: "success", title: "Published to the store", description: "Shoppers see the changes on their next page." });
-      router.refresh();
-      return;
-    }
-    if ((error as ApiProblem | undefined)?.code === "EDIT_CONFLICT") {
-      toast({ variant: "destructive", title: "Someone else published changes", description: "Their version is loaded. Make your changes again." });
-      router.refresh();
-      return;
-    }
-    for (const [field, message] of Object.entries(fieldErrors(error))) {
-      const name = formFieldFor[field] ?? field;
-      if (name in v) form.setError(name as keyof Values, { message });
-    }
-    toast({ variant: "destructive", title: "Couldn't publish", description: problemMessage(error) });
-  };
+  const { save, settling, refusal } = useSave(form, {
+    what: "The store's look",
+    send: (v) => api.PUT("/api/admin/storefront", { body: toRequest(v, storefront.rowVersion) }),
+    onRefused: () => setView("form"),
+    fieldFor: (field) => formFieldFor[field] ?? field,
+    saved: () => ({ title: "Published to the store", description: "Shoppers see the changes on their next page." }),
+  });
 
   const sections = values.sections ?? defaults.sections;
-  const move = (index: number, by: -1 | 1) => {
+  const move = (from: number, to: number) => {
     const next = [...sections];
-    [next[index], next[index + by]] = [next[index + by], next[index]];
+    [next[from], next[to]] = [next[to], next[from]];
     form.setValue("sections", next, { shouldDirty: true });
   };
 
   const theme = storeThemes[values.theme as StoreThemeName];
-  const family = isHexColor(values.accentColor) ? accentFamily(values.accentColor, theme.surfaces) : null;
-  const worst = (hex: string, surfaces: string[]) => Math.min(...surfaces.map((s) => contrast(hex, s))).toFixed(1);
-
-  const fieldset = "grid gap-4 border-b py-6 last:border-b-0";
-  const legend = "mb-1 text-[15px] font-semibold";
+  const pages = [["/", "Home"], ["/products", "Shop"], ...(productId ? [[`/products/${productId}`, "Product"]] : []), ["/about", "About"], ["/contact", "Contact"]];
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-6">
-        <div className="grid gap-1">
-          <h1 className="font-sans text-[28px] font-semibold leading-tight tracking-[-0.03em]">Theme and brand</h1>
-          <p className="text-muted-foreground">How the store looks and what it says. The preview shows every change before you publish it.</p>
+      <form
+        id="storefront-form"
+        method="post"
+        onSubmit={save}
+        noValidate
+        data-bleed
+        className="grid h-[calc(100dvh-3.875rem-var(--demo-bar))] grid-cols-[372px_minmax(0,1fr)] max-[1180px]:grid-cols-[320px_minmax(0,1fr)] max-[1000px]:grid-cols-[300px_minmax(0,1fr)] phone:flex phone:h-auto phone:flex-col"
+      >
+        <div className="hidden px-4 pt-4 phone:block">
+          <Segments
+            label="What to show"
+            value={view}
+            onChange={setView}
+            options={[
+              ["form", "Change"],
+              ["preview", "Preview"],
+            ]}
+          />
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
-          <div className="rounded-xl border bg-card px-5 sm:px-6">
-            <fieldset className={fieldset}>
-              <legend className={legend}>Theme</legend>
-              <FormField
-                control={form.control}
-                name="theme"
-                render={({ field }) => (
-                  <FormItem>
-                    <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-3">
-                      {(Object.keys(storeThemes) as StoreThemeName[]).map((key) => {
-                        const selected = field.value === key;
-                        return (
-                          <label key={key} className={cn("grid cursor-pointer gap-2 rounded-lg border p-2 transition-colors", selected ? "border-accent ring-1 ring-accent" : "hover:border-foreground/30")}>
-                            <ThemeSwatch theme={key} />
-                            <span className="flex items-center gap-2 text-sm font-semibold">
-                              <input type="radio" name="theme" value={key} checked={selected} onChange={() => field.onChange(key)} className="accent-(--accent)" />
-                              {storeThemes[key].label}
-                            </span>
-                            <span className="text-xs text-muted-foreground">{storeThemes[key].description}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </FormItem>
-                )}
-              />
-            </fieldset>
+        {/* Positioned, or the Tab key scrolls the whole page away on its way to a hidden file input */}
+        <div className={cn("@container relative grid content-start gap-6 overflow-y-auto border-r py-6 pl-9 pr-7 max-[1180px]:px-6 phone:border-0 phone:px-4 phone:pb-7 phone:pt-5", view === "preview" && "phone:hidden")}>
+          <h1 className="font-sans text-2xl font-semibold tracking-[-0.03em]">Theme and brand</h1>
+          <FormRefusal refusal={refusal} />
 
-            <fieldset className={fieldset}>
-              <legend className={legend}>Logo and name</legend>
-              <ImageUpload
-                imageUrl={values.logoUrl}
-                label="Logo"
-                onUploaded={(key) => {
-                  form.setValue("logoImageKey", key, { shouldDirty: true });
-                  form.setValue("logoUrl", `/api/images/${key}`, { shouldDirty: true });
-                }}
-                onError={(message) => toast({ variant: "destructive", title: "Couldn't upload the logo", description: message })}
-              />
-              <p className="-mt-2 text-xs text-muted-foreground">A square mark works best. It also becomes the browser tab&apos;s icon.</p>
-              {values.logoImageKey && (
-                <Button
-                  type="button"
-                  variant="link"
-                  className="-mt-2 w-fit text-sm"
-                  onClick={() => {
-                    form.setValue("logoImageKey", null, { shouldDirty: true });
-                    form.setValue("logoUrl", null, { shouldDirty: true });
-                  }}
-                >
-                  Use the theme&apos;s mark instead
-                </Button>
+          <Part title="Theme" unpublished={changed(["theme"])}>
+            <FormField
+              control={form.control}
+              name="theme"
+              render={({ field }) => (
+                <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-2.5">
+                  {(Object.keys(storeThemes) as StoreThemeName[]).map((key) => (
+                    <label
+                      key={key}
+                      className="relative cursor-pointer overflow-hidden rounded-xl bg-card p-1 ring-1 ring-inset ring-foreground/16 hover:ring-foreground/35 has-checked:ring-2 has-checked:ring-accent has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-ring"
+                    >
+                      <input type="radio" name="theme" value={key} checked={field.value === key} onChange={() => field.onChange(key)} className="absolute opacity-0" />
+                      <ThemePicture theme={key} />
+                      <span className="block px-2 pb-2 pt-2.25 font-medium">{storeThemes[key].label}</span>
+                    </label>
+                  ))}
+                </div>
               )}
-              <TextField form={form} name="storeName" label="Store name" />
-              <TextField form={form} name="tagline" label="Tagline (optional)" description="The About page's headline: a short line about what the store is for." />
-              <TextField form={form} name="description" label="Description (optional)" description="Under the About headline, and what search engines show." multiline />
-            </fieldset>
+            />
+          </Part>
 
-            <fieldset className={fieldset}>
-              <legend className={legend}>Accent color</legend>
-              <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Accent color">
-                <SwatchButton label={`${theme.label}'s own`} selected={!values.accentColor} onSelect={() => form.setValue("accentColor", "", { shouldDirty: true })} />
-                {swatches.map(([name, hex]) => (
-                  <SwatchButton key={hex} label={name} hex={hex} selected={values.accentColor.toUpperCase() === hex} onSelect={() => form.setValue("accentColor", hex, { shouldDirty: true })} />
-                ))}
-              </div>
+          <Part title="Accent color" unpublished={changed(["accentColor"])}>
+            <div className="grid grid-cols-7 gap-2.25 phone:max-w-84" role="group" aria-label="Accent color">
+              <SwatchButton label={`${theme.label}'s own`} selected={!values.accentColor} onSelect={() => form.setValue("accentColor", "", { shouldDirty: true })} />
+              {swatches.map(([name, hex]) => (
+                <SwatchButton key={hex} label={name} hex={hex} selected={values.accentColor.toUpperCase() === hex} onSelect={() => form.setValue("accentColor", hex, { shouldDirty: true })} />
+              ))}
+            </div>
+            <FormField
+              control={form.control}
+              name="accentColor"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Any color</FormLabel>
+                  <FormControl>
+                    <ColorInput {...field} pickerLabel="Pick a color" fallback="#5b3fd9" placeholder={`${theme.label}'s own`} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            {(!values.accentColor || isHexColor(values.accentColor)) && (
+              <p className="flex gap-1.75 text-[14.5px] text-success">
+                <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+                Easy to read in light and dark
+              </p>
+            )}
+          </Part>
+
+          <Part title="Logo and name" unpublished={changed(["logo", "storeName", "tagline", "description"])}>
+            <FormField
+              control={form.control}
+              name="logo"
+              render={({ field, fieldState }) => (
+                <FormItem>
+                  <ImageUpload
+                    imageUrl={field.value?.url ?? null}
+                    label="Logo"
+                    help="A square mark works best."
+                    frameClassName="size-20"
+                    empty={<LogoMark logoUrl={null} className="size-10" />}
+                    invalid={fieldState.invalid}
+                    onUploaded={(key, url) => {
+                      field.onChange({ key, url });
+                      form.clearErrors("logo");
+                    }}
+                    onError={(message) => form.setError("logo", { message })}
+                  >
+                    {field.value && (
+                      <button type="button" onClick={(event) => remove(event, field)} className={panelLink}>
+                        Use the theme&apos;s
+                      </button>
+                    )}
+                  </ImageUpload>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <TextField form={form} name="storeName" label="Store name" />
+            <TextField form={form} name="tagline" label="Tagline (optional)" description="The About page's headline." />
+            <TextField form={form} name="description" label="Description (optional)" description="On the About page and in search engines." multiline />
+          </Part>
+
+          <Part title="Home page words" unpublished={changed(["heroHeadline", "heroHighlight", "heroText", "heroButtonLabel"])}>
+            <TextField form={form} name="heroHeadline" label="Headline (optional)" placeholder={values.storeName} />
+            <TextField form={form} name="heroHighlight" label="Second line (optional)" />
+            <TextField form={form} name="heroText" label="Line under it (optional)" multiline />
+            <TextField form={form} name="heroButtonLabel" label="Button (optional)" placeholder={`Shop all ${values.productNounPlural || "products"}`} />
+          </Part>
+
+          <Part title="Home page photo" unpublished={changed(heroPhotos.map(([name]) => name))}>
+            <p className="text-sm text-muted-foreground">
+              2592 by 1350 for computers, 1080 by 990 for phones.
+            </p>
+            <div className="grid grid-cols-2 items-start gap-x-2.5 gap-y-4">
+              {heroPhotos.map(([name, label]) => (
+                <HeroPhotoField key={name} form={form} name={name} label={label} />
+              ))}
+            </div>
+          </Part>
+
+          <Part title="Home page rows" unpublished={changed(["sections", "underPrice"])}>
+            <ul aria-label="Rows under the headline" className="divide-y rounded-lg border bg-card">
+              {sections.map((section, i) => (
+                <li key={section.key} className="flex items-center gap-3 py-1 pl-3 pr-1">
+                  <Switch
+                    checked={section.on}
+                    aria-label={`Show ${homeSectionLabels[section.key]}`}
+                    onCheckedChange={(on) =>
+                      form.setValue(
+                        "sections",
+                        sections.map((s) => (s.key === section.key ? { ...s, on } : s)),
+                        { shouldDirty: true },
+                      )
+                    }
+                  />
+                  <span className={cn("min-w-0 flex-1", !section.on && "text-muted-foreground")}>{homeSectionLabels[section.key]}</span>
+                  <span className="flex">
+                    <MoveButtons label={homeSectionLabels[section.key]} index={i} count={sections.length} onMove={move} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {showsUnderPrice(sections) && (
               <FormField
                 control={form.control}
-                name="accentColor"
+                name="underPrice"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Any color</FormLabel>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        aria-label="Pick a color"
-                        value={isHexColor(field.value) ? field.value : "#5b3fd9"}
-                        onChange={(event) => field.onChange(event.target.value.toUpperCase())}
-                        className="h-10 w-12 shrink-0 cursor-pointer rounded-md border bg-transparent p-1"
-                      />
-                      <FormControl>
-                        <Input {...field} placeholder={`${theme.label}'s own`} className="font-mono uppercase" spellCheck={false} />
-                      </FormControl>
-                    </div>
+                    <FormLabel>Amount for &quot;{homeSectionLabels.under_price}&quot;</FormLabel>
+                    <FormControl>
+                      <PriceInput {...field} />
+                    </FormControl>
+                    <FormDescription>Without an amount the row isn&apos;t there.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              {family ? (
-                <div className="grid gap-2 rounded-lg bg-muted p-3 text-sm">
-                  <p className="flex items-center gap-2">
-                    <span aria-hidden className="size-4 rounded-sm border" style={{ background: family.accent.light }} />
-                    On light pages links use <span className="font-mono">{family.accent.light}</span>, {worst(family.accent.light, theme.surfaces.light)} : 1
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <span aria-hidden className="size-4 rounded-sm border" style={{ background: family.accent.dark }} />
-                    On dark pages, <span className="font-mono">{family.accent.dark}</span>, {worst(family.accent.dark, theme.surfaces.dark)} : 1
-                  </p>
-                  <p className="text-muted-foreground">StoreOps keeps the color&apos;s hue and adjusts its shade until text in it is easy to read, in both modes.</p>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">The theme&apos;s own accent, already checked for contrast in both modes.</p>
-              )}
-            </fieldset>
+            )}
+          </Part>
 
-            <fieldset className={fieldset}>
-              <legend className={legend}>Home page</legend>
-              <TextField form={form} name="heroHeadline" label="Headline (optional)" description="Without one, the store's name." />
-              <TextField form={form} name="heroHighlight" label="Second line (optional)" description="Set in the accent, under the headline." />
-              <TextField form={form} name="heroText" label="Line under it (optional)" description="The shipping promise follows it." multiline />
-              <TextField form={form} name="heroButtonLabel" label="Button (optional)" description={`Without one, "Shop all ${values.productNounPlural || "products"}".`} />
-              <div className="grid gap-2">
-                <p id="rows-label" className="text-sm font-semibold">
-                  Rows under the headline
-                </p>
-                <ul aria-labelledby="rows-label" className="grid gap-1.5">
-                  {sections.map((section, i) => (
-                    <li key={section.key} className="flex items-center gap-3 rounded-md border px-3 py-2">
-                      <Switch
-                        checked={section.on}
-                        aria-label={`Show ${homeSectionLabels[section.key]}`}
-                        onCheckedChange={(on) =>
-                          form.setValue(
-                            "sections",
-                            sections.map((s) => (s.key === section.key ? { ...s, on } : s)),
-                            { shouldDirty: true },
-                          )
-                        }
-                      />
-                      <span className={cn("flex-1 text-sm", !section.on && "text-muted-foreground")}>{homeSectionLabels[section.key]}</span>
-                      <Button type="button" variant="ghost" size="icon-sm" disabled={i === 0} aria-label={`Move ${homeSectionLabels[section.key]} up`} onClick={() => move(i, -1)}>
-                        <ArrowUp aria-hidden />
-                      </Button>
-                      <Button type="button" variant="ghost" size="icon-sm" disabled={i === sections.length - 1} aria-label={`Move ${homeSectionLabels[section.key]} down`} onClick={() => move(i, 1)}>
-                        <ArrowDown aria-hidden />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </fieldset>
-
-            <fieldset className={fieldset}>
-              <legend className={legend}>What you sell</legend>
-              <div className="grid grid-cols-2 gap-3">
-                <TextField form={form} name="productNoun" label="One" />
-                <TextField form={form} name="productNounPlural" label="Many" />
-              </div>
-              <p className="-mt-2 text-xs text-muted-foreground">
-                As in &quot;1 {values.productNoun || "product"}&quot; and &quot;Search {values.productNounPlural || "products"}&quot; across the store.
-              </p>
-            </fieldset>
-
-            <fieldset className={fieldset}>
-              <legend className={legend}>Store pages</legend>
-              <TextField form={form} name="aboutText" label="Your story (optional)" description="On the About page. Leave a blank line between paragraphs." multiline rows={6} />
-              <TextField form={form} name="contactPhone" label="Phone (optional)" />
-              <TextField form={form} name="contactAddress" label="Address (optional)" description="One line per line of the address." multiline />
-              {socialFields.map(([name, label]) => (
-                <TextField key={name} form={form} name={name} label={`${label} (optional)`} placeholder="https://" />
-              ))}
-            </fieldset>
-          </div>
-
-          <section aria-labelledby="preview-heading" className="grid min-w-0 grid-cols-1 content-start gap-3 xl:sticky xl:top-20 xl:self-start">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 id="preview-heading" className="sr-only">
-                Preview
-              </h2>
-              <Toggle
-                label="Preview size"
-                value={device}
-                onChange={setDevice}
-                options={[
-                  ["desktop", "Desktop", Monitor],
-                  ["phone", "Phone", Smartphone],
-                ]}
-              />
-              <Toggle
-                label="Light or dark"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  ["light", "Light", Sun],
-                  ["dark", "Dark", Moon],
-                ]}
-              />
-              <label className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Page</span>
-                <select value={page} onChange={(event) => setPage(event.target.value)} className="h-9 rounded-md border border-input bg-card px-2 text-sm">
-                  {pages.map(([path, label]) => (
-                    <option key={path} value={path}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span aria-hidden className="size-1.5 rounded-full bg-success" />
-                Updates as you type
-              </p>
+          <Part title="What you sell" unpublished={changed(["productNoun", "productNounPlural"])}>
+            <div className="grid grid-cols-2 gap-3">
+              <TextField form={form} name="productNoun" label="One" />
+              <TextField form={form} name="productNounPlural" label="Many" />
             </div>
-            <StorefrontPreview src={previewSrc} device={device} />
-          </section>
+          </Part>
+
+          <Part title="About and Contact" unpublished={changed(["aboutText", "contactPhone", "contactAddress", ...socialFields.map(([name]) => name)])}>
+            <TextField form={form} name="aboutText" label="Your story (optional)" description="A blank line starts a new paragraph." multiline rows={6} />
+            <TextField form={form} name="contactPhone" label="Phone (optional)" />
+            <TextField form={form} name="contactAddress" label="Address (optional)" multiline />
+            {socialFields.map(([name, label]) => (
+              <TextField key={name} form={form} name={name} label={label} placeholder="https://" />
+            ))}
+          </Part>
         </div>
 
-        <FormActions className="justify-end">
-          <p role="status" className="mr-1 inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-ink-2">
-            {dirty ? (
-              <>
-                <span aria-hidden className="size-1.5 rounded-full bg-warning" />
-                {changed.length === 1 ? "1 unpublished change" : `${changed.length} unpublished changes`}
-              </>
-            ) : (
-              <>
-                <Check className="size-3.5 text-success" aria-hidden />
-                Published
-              </>
-            )}
-          </p>
-          <Button type="button" variant="secondary" disabled={!dirty || publishing} onClick={() => form.reset(defaults)}>
-            Discard
-          </Button>
-          <Button type="submit" loading={publishing} disabled={!dirty}>
-            Publish to store
-          </Button>
-        </FormActions>
+        <section
+          aria-labelledby="preview-heading"
+          className={cn("flex min-h-0 min-w-0 flex-col bg-muted phone:mt-4 phone:h-[calc(100dvh-13.5rem)]", view === "form" && "phone:hidden")}
+        >
+          <h2 id="preview-heading" className="sr-only">
+            Preview
+          </h2>
+          <div className="flex flex-wrap items-center gap-2.5 px-6 py-3 phone:px-4">
+            <p role="status" className={cn("mr-auto text-[14.5px]", unpublished ? "font-medium text-warning" : "text-muted-foreground")}>
+              {unpublished ? "Shoppers see this once you publish it" : "This is what shoppers see"}
+            </p>
+            <NativeSelect aria-label="Page to preview" value={page} onChange={(event) => setPage(event.target.value)} className="h-9.5 w-auto phone:h-11 phone:w-full" frameClassName="phone:w-full">
+              {pages.map(([path, label]) => (
+                <option key={path} value={path}>
+                  {label}
+                </option>
+              ))}
+            </NativeSelect>
+            <Segments
+              label="Light or dark"
+              value={mode}
+              onChange={setMode}
+              className="bg-foreground/7 phone:flex-1"
+              options={[
+                ["light", "Light"],
+                ["dark", "Dark"],
+              ]}
+            />
+            <Segments
+              label="Preview size"
+              value={device}
+              onChange={setDevice}
+              className="bg-foreground/7 phone:flex-1"
+              options={[
+                ["desktop", "Desktop"],
+                ["phone", "Phone"],
+              ]}
+            />
+          </div>
+          <div className="flex min-h-0 flex-1 px-6 phone:px-4">
+            <StorefrontPreview src={previewSrc} device={device} />
+          </div>
+        </section>
+
+        <FormActions form="storefront-form" save="Publish" saved="Published" settling={settling} />
       </form>
     </Form>
   );
 }
 
-type TextFieldProps = {
-  form: ReturnType<typeof useForm<Values>>;
+// A part of the form, which says so while something in it isn't in the store yet. It can take focus for focusSection.
+function Part({ title, unpublished, children }: { title: string; unpublished: boolean; children: React.ReactNode }) {
+  return (
+    <fieldset data-form-section tabIndex={-1} className="grid min-w-0 gap-4 outline-none">
+      <legend className="mb-2.5 w-full">
+        <span className="flex items-center justify-between gap-3">
+          <span className="text-[15px] font-semibold">{title}</span>
+          {unpublished && <span className="text-sm font-medium text-warning">Not published</span>}
+        </span>
+      </legend>
+      {children}
+    </fieldset>
+  );
+}
+
+// The button goes with the image
+function remove(event: React.MouseEvent<HTMLElement>, field: { onChange: (image: null) => void }) {
+  focusSection(event.currentTarget);
+  field.onChange(null);
+}
+
+type FieldProps = { form: ReturnType<typeof useForm<Values>> };
+
+// One of the home page's photos, in the shape it's shown in
+function HeroPhotoField({ form, name, label }: FieldProps & { name: (typeof heroPhotos)[number][0]; label: string }) {
+  return (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field, fieldState }) => (
+        <FormItem className="gap-1.5">
+          <ImagePicker
+            label={`${label} photo: ${field.value ? "replace image" : "choose image"}`}
+            invalid={fieldState.invalid}
+            className={cn(
+              "relative grid place-items-center overflow-hidden rounded-lg bg-card text-muted-foreground hover:text-foreground",
+              name.includes("Tall") ? "aspect-[1080/990]" : "aspect-[2592/1350]",
+              field.value ? "border" : "border border-dashed border-foreground/30"
+            )}
+            onUploaded={(key, url) => {
+              field.onChange({ key, url });
+              form.clearErrors(name);
+            }}
+            onError={(message) => form.setError(name, { message })}
+          >
+            {(uploading) => (
+              <>
+                {field.value ? <Image src={field.value.url} alt="" fill sizes="180px" className="object-cover" /> : <Plus className="size-5" aria-hidden />}
+                {uploading && <Uploading />}
+              </>
+            )}
+          </ImagePicker>
+          <span className="flex min-h-7 items-center justify-between gap-2 text-sm">
+            <span className="font-medium">{label}</span>
+            {field.value && (
+              <button type="button" onClick={(event) => remove(event, field)} className={cn(panelLink, "text-sm phone:py-3")}>
+                Remove<span className="sr-only"> the {label.toLowerCase()} photo</span>
+              </button>
+            )}
+          </span>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
+type TextFieldProps = FieldProps & {
   name: "storeName" | "tagline" | "description" | "productNoun" | "productNounPlural" | "heroHeadline" | "heroHighlight" | "heroText" | "heroButtonLabel" | "aboutText" | "contactPhone" | "contactAddress" | (typeof socialFields)[number][0];
   label: string;
   description?: string;

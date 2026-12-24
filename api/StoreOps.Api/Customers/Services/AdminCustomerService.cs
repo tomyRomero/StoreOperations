@@ -88,9 +88,7 @@ public sealed class AdminCustomerService(
                 u.CreatedAtUtc,
                 IsAdmin = adminIds.Contains(u.Id),
                 IsDisabled = u.LockoutEnabled && u.LockoutEnd > now,
-                SpentCents = db.Orders
-                    .Where(o => o.UserId == u.Id && o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.Refunded)
-                    .Sum(o => o.TotalCents),
+                SpentCents = db.Orders.ThatWentAhead().Where(o => o.UserId == u.Id).Sum(o => o.TotalCents - o.RefundedCents),
             })
             .SingleOrDefaultAsync(ct);
         if (account is null)

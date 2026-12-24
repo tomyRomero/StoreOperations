@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Hash, LifeBuoy, Search } from "lucide-react";
+import { ProductStage } from "@/components/products/ProductStage";
 import { useStoreBrand } from "@/components/StoreBrandProvider";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/browser";
+import { problemMessage } from "@/lib/api/problems";
 import type { Category, Product } from "@/lib/api/types";
-import { glowFor } from "@/lib/glow";
 import { matchParts } from "@/lib/highlight";
-import { formatMoney } from "@/lib/money";
+import { formatMoneyBrief, startingPrice } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -42,7 +43,7 @@ function typing(target: EventTarget | null) {
 }
 
 function categoryJumps(categories: Category[]): Option[] {
-  return categories.map((category) => ({ kind: "jump", href: `/products?category=${category.id}`, label: category.name, meta: "Category", icon: "category" }));
+  return categories.map((category) => ({ kind: "jump", href: `/products?category=${category.id}`, label: category.name, meta: "Department", icon: "category" }));
 }
 
 // Products, categories and help pages as you type. Opens with ⌘K or Ctrl+K anywhere, with /, or from
@@ -55,6 +56,7 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ text: string; items: Product[]; total: number } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const latest = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -67,14 +69,17 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
     clearTimeout(timer.current);
     const words = text.trim();
     latest.current++;
+    setProblem(null);
     if (!words) {
       setResults(null);
       return;
     }
     const request = latest.current;
     timer.current = setTimeout(async () => {
-      const { data } = await api.GET("/api/products", { params: { query: { search: words, pageSize: 5 } } });
-      if (request === latest.current) setResults({ text: words, items: data?.items ?? [], total: data?.totalCount ?? 0 });
+      const { data, error } = await api.GET("/api/products", { params: { query: { search: words, pageSize: 5 } } });
+      if (request !== latest.current) return;
+      setResults(data ? { text: words, items: data.items, total: data.totalCount } : null);
+      if (!data) setProblem(problemMessage(error));
     }, 150);
   };
 
@@ -96,6 +101,7 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
         event.preventDefault();
         setQuery("");
         setResults(null);
+        setProblem(null);
         setActive(0);
         setOpen(true);
       }
@@ -112,6 +118,7 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
   const words = query.trim();
   const lower = words.toLowerCase();
   const products = words && results ? results.items : [];
+  const waiting = words !== "" && !problem && results?.text !== words && products.length === 0;
   const nothing = words !== "" && results?.text === words && results.total === 0;
   const matched: Option[] = [
     ...categoryJumps(categories.filter((category) => !lower || category.name.toLowerCase().includes(lower))),
@@ -144,7 +151,9 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
       setActive((active + step + options.length) % options.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      go(options[active]);
+      // While the new answer is on its way, the products on show are still an older word's
+      const option = options[active];
+      go(option?.kind === "product" && results?.text !== words ? undefined : option);
     }
   };
 
@@ -152,8 +161,8 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
     <>
       {/* The header's pill is a real search form, so it works before JavaScript loads. Once it has, pressing
           or typing in it opens the palette instead, carrying over the first key. */}
-      <form role="search" action="/products" method="get" className="relative w-44 max-lg:hidden xl:w-56">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <form role="search" action="/products" method="get" className="relative w-47 max-xl:hidden">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 size-[19px] -translate-y-1/2 text-muted-foreground" aria-hidden />
         <input
           type="search"
           name="q"
@@ -173,9 +182,9 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
               show(current);
             }
           }}
-          className="h-10 w-full cursor-pointer rounded-full border border-input bg-foreground/4 pl-10 pr-14 text-sm font-medium placeholder:text-ink-3"
+          className="h-10.5 w-full cursor-pointer rounded-full border bg-glass pl-10.5 pr-14 text-[15px] placeholder:text-muted-foreground"
         />
-        <kbd aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-md bg-foreground/8 px-1.5 py-0.5 font-mono text-xs text-ink-3">
+        <kbd aria-hidden className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-foreground/9 px-2 py-0.5 font-sans text-[12.5px] font-medium text-muted-foreground">
           {shortcut}
         </kbd>
       </form>
@@ -183,7 +192,7 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
         type="button"
         aria-label="Search"
         onClick={() => show(current)}
-        className="inline-flex size-11 items-center justify-center rounded-full transition-colors hover:bg-foreground/5 lg:hidden"
+        className="inline-flex size-11 items-center justify-center rounded-full transition-colors hover:bg-foreground/9 lg:size-10.5 xl:hidden"
       >
         <Search className="size-5" aria-hidden />
       </button>
@@ -191,13 +200,11 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           hideClose
-          className="top-2 block max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-[680px] translate-y-0 overflow-hidden rounded-[22px] border-foreground/12 bg-popover p-0 shadow-[0_40px_120px_var(--shadow-strong)] sm:top-[116px] sm:max-h-[calc(100dvh-140px)]"
+          className="top-2 block max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-[680px] translate-y-0 overflow-hidden rounded-card border-foreground/12 bg-popover p-0 shadow-[0_40px_120px_var(--shadow-strong)] sm:top-[116px] sm:max-h-[calc(100dvh-140px)]"
         >
           <DialogTitle className="sr-only">Search the store</DialogTitle>
-          <DialogDescription className="sr-only">Products, categories and help. Use the arrow keys to move and Enter to open.</DialogDescription>
-          <div aria-hidden className="pointer-events-none absolute -top-30 left-[20%] h-[200px] w-[400px] bg-[radial-gradient(50%_50%_at_50%_50%,color-mix(in_oklab,var(--glow-violet)_25%,transparent),transparent_70%)] opacity-(--glow-strength)" />
-
-          <div className="relative flex h-[66px] items-center gap-3.5 border-b border-foreground/8 px-5">
+          <DialogDescription className="sr-only">Products, departments and help. Use the arrow keys to move and Enter to open.</DialogDescription>
+          <div className="flex h-[66px] items-center gap-3.5 border-b border-foreground/8 px-5">
             <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             <input
               role="combobox"
@@ -211,19 +218,25 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
               value={query}
               onChange={(event) => change(event.target.value)}
               onKeyDown={keys}
-              placeholder={`Search ${many}, categories and help`}
+              placeholder={`Search ${many}`}
               maxLength={100}
-              className="h-full min-w-0 grow bg-transparent text-[19px] font-medium caret-glow-violet outline-none placeholder:text-muted-foreground"
+              className="h-full min-w-0 grow bg-transparent text-[19px] font-medium outline-none placeholder:text-muted-foreground"
             />
-            <kbd className="shrink-0 rounded-[7px] border border-foreground/14 px-2 py-0.5 font-mono text-xs text-muted-foreground max-sm:hidden">esc</kbd>
+            <kbd className="shrink-0 rounded-[7px] border border-foreground/14 px-2 py-0.5 font-sans text-xs text-muted-foreground max-sm:hidden">esc</kbd>
           </div>
 
-          <div className="relative max-h-[min(60dvh,520px)] overflow-y-auto p-2.5">
-            {nothing && (
-              <p className="px-3 pb-2 pt-3 text-[15px] text-muted-foreground">
-                No {many} match “{words}”{jumps.length > 0 ? ". Try a category instead:" : "."}
+          <div className="max-h-[min(60dvh,520px)] overflow-y-auto p-2.5">
+            {problem && (
+              <p role="alert" className="px-3 pb-2 pt-3 text-[15px] text-muted-foreground">
+                {problem}
               </p>
             )}
+            {nothing && (
+              <p className="px-3 pb-2 pt-3 text-[15px] text-muted-foreground">
+                No {many} match “{words}”{jumps.length > 0 ? ". Try a department instead:" : "."}
+              </p>
+            )}
+            {waiting && <ProductsLoading />}
             {options.length > 0 && (
               <ul id="search-options" role="listbox" aria-label="Results" className="grid gap-0.5">
                 {options.map((option, index) => {
@@ -241,12 +254,12 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
                         className={cn(
                           "flex cursor-pointer items-center gap-3.5 rounded-[14px] px-3",
                           option.kind === "product" ? "h-[60px]" : "h-12",
-                          index === active ? "bg-glow-violet/14" : "hover:bg-foreground/5",
+                          index === active && "bg-surface-3",
                         )}
                       >
                         <OptionBody option={option} words={words} lowStockThreshold={lowStockThreshold} />
                         {index === active && (
-                          <kbd aria-hidden className="shrink-0 rounded-[7px] bg-foreground/10 px-1.5 py-0.5 font-mono text-xs text-ink-2 max-sm:hidden">
+                          <kbd aria-hidden className="shrink-0 rounded-[7px] bg-foreground/10 px-1.5 py-0.5 font-sans text-xs text-ink-2 max-sm:hidden">
                             ↵
                           </kbd>
                         )}
@@ -258,7 +271,7 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
             )}
           </div>
 
-          <div className="relative flex h-[46px] items-center justify-between gap-4 border-t border-foreground/8 bg-foreground/2 px-5 font-mono text-xs text-muted-foreground">
+          <div className="flex h-[46px] items-center justify-between gap-4 border-t border-foreground/8 bg-foreground/2 px-5 text-[13px] text-muted-foreground max-sm:has-[[aria-live]:empty]:sr-only">
             <span className="flex gap-4 max-sm:hidden" aria-hidden>
               <span>↑ ↓ move</span>
               <span>↵ open</span>
@@ -274,16 +287,33 @@ export function SearchPalette({ categories, lowStockThreshold }: Props) {
   );
 }
 
+// Holds the place of the first products while they're looked up
+function ProductsLoading() {
+  return (
+    <div aria-hidden>
+      <GroupLabel>Products</GroupLabel>
+      {["w-44", "w-36", "w-40"].map((width) => (
+        <div key={width} className="flex h-[60px] items-center gap-3.5 px-3">
+          <Skeleton className="size-11 shrink-0 rounded-xl bg-foreground/8" />
+          <div className="grid gap-2">
+            <Skeleton className={cn("h-3.5 bg-foreground/8", width)} />
+            <Skeleton className="h-3 w-20 bg-foreground/8" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function GroupLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span aria-hidden className="block px-3 pb-1 pt-2 font-mono text-xs font-medium uppercase tracking-[0.08em] text-faint">
+    <span aria-hidden className="block px-3 pb-1.5 pt-2 text-[13px] text-muted-foreground">
       {children}
     </span>
   );
 }
 
-// A row's picture or icon, its words and its price or kind. Notes use muted text, which stays above 4.5:1
-// on the highlighted row's violet tint.
+// A row's picture or icon, its words and its price or kind.
 function OptionBody({ option, words, lowStockThreshold }: { option: Option; words: string; lowStockThreshold: number }) {
   if (option.kind === "product") {
     const { product } = option;
@@ -292,23 +322,20 @@ function OptionBody({ option, words, lowStockThreshold }: { option: Option; word
     const note =
       product.stock <= 0
         ? "sold out"
-        : regular !== null && regular > product.priceCents
-          ? `on sale, was ${formatMoney(regular)}`
+        : product.onDeal
+          ? `on sale${regular === null ? "" : `, was ${formatMoneyBrief(regular)}`}`
           : product.stock <= lowStockThreshold
             ? `only ${product.stock} left`
             : null;
     return (
       <>
-        <span className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted" style={{ "--glow": glowFor(product.id) } as React.CSSProperties}>
-          <span aria-hidden className="absolute inset-1.5 rounded-full bg-(--glow) opacity-[calc(0.45*var(--glow-strength))] blur-[10px]" />
-          <Image src={product.imageUrl} alt="" fill sizes="44px" className="object-contain p-1.5" />
-        </span>
+        <ProductStage imageUrl={product.imageUrl} light={product.light} isCutOut={product.isCutOut} sizes="44px" className="size-11 shrink-0 rounded-xl bg-muted" />
         <span className="grid min-w-0 grow gap-0.5">
           <span className="truncate text-[15px] font-medium">
             {parts ? (
               <>
                 {parts[0]}
-                <mark className="bg-transparent font-bold text-accent">{parts[1]}</mark>
+                <mark className="bg-transparent font-bold text-foreground">{parts[1]}</mark>
                 {parts[2]}
               </>
             ) : (
@@ -317,10 +344,10 @@ function OptionBody({ option, words, lowStockThreshold }: { option: Option; word
           </span>
           <span className="truncate text-[13px] text-muted-foreground">
             {product.categoryName}
-            {note && ` · ${note}`}
+            {note && `, ${note}`}
           </span>
         </span>
-        <span className="shrink-0 font-mono text-sm font-medium text-ink-2">{formatMoney(product.priceCents)}</span>
+        <span className="shrink-0 text-[15px] tabular-nums text-ink-2">{startingPrice(product)}</span>
       </>
     );
   }
@@ -331,7 +358,7 @@ function OptionBody({ option, words, lowStockThreshold }: { option: Option; word
       <>
         <span
           aria-hidden
-          className={cn("grid size-8 shrink-0 place-items-center rounded-[10px]", option.icon === "category" ? "bg-glow-violet/16 text-accent" : "bg-glow-green/14 text-success")}
+          className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-foreground/6"
         >
           <Icon className="size-4" />
         </span>
@@ -343,7 +370,7 @@ function OptionBody({ option, words, lowStockThreshold }: { option: Option; word
 
   return (
     <>
-      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-foreground/8">
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-foreground/6">
         <ArrowRight className="size-4" />
       </span>
       <span className="grow text-[15px] font-medium">{option.label}</span>

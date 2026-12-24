@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using StoreOps.Api.Domain;
 using StoreOps.Api.Payments;
 
@@ -11,9 +12,12 @@ public sealed class FakePayments : IPayments
     // A flat 8% on products and shipping, so a test can predict the tax
     public const decimal TaxRate = 0.08m;
 
+    // A ZIP code Stripe can't place
+    public const string UnknownZip = "00000";
+
     private readonly ConcurrentDictionary<string, PaymentIntentState> _intents = new();
-    private int _taxRecordingFailures;
-    private int _refundFailures;
+    private readonly ConcurrentDictionary<string, ReturnedMoney> _returned = new();
+    private readonly ConcurrentDictionary<string, bool> _failing = new();
 
     public ConcurrentBag<string> CustomersCreated { get; } = [];
     public ConcurrentBag<string> Refunds { get; } = [];
@@ -34,11 +38,18 @@ public sealed class FakePayments : IPayments
 
     public PaymentIntentState IntentOf(string paymentIntentId) => _intents[paymentIntentId];
 
-    // The next attempt to record tax fails, as if Stripe were briefly down
-    public void FailNextTaxRecording() => Interlocked.Increment(ref _taxRecordingFailures);
+    // What was refunded or disputed outside the store
+    public void Return(string paymentIntentId, int refundedCents = 0, int disputedCents = 0) =>
+        _returned[paymentIntentId] = new ReturnedMoney(refundedCents, disputedCents);
 
-    // The next refund fails, as if Stripe were briefly down
-    public void FailNextRefund() => Interlocked.Increment(ref _refundFailures);
+    // The next call to this method fails, as if Stripe were briefly down
+    public void FailNext(string method) => _failing[method] = true;
+
+    private void FailIfAsked([CallerMemberName] string method = "")
+    {
+        if (_failing.TryRemove(method, out _))
+            throw new HttpRequestException("Stripe is unavailable (simulated).");
+    }
 
     public Task<string> CreateCustomerAsync(int userId, string email, CancellationToken ct)
     {
@@ -47,8 +58,15 @@ public sealed class FakePayments : IPayments
         return Task.FromResult(id);
     }
 
-    public Task<TaxQuote> CalculateTaxAsync(IReadOnlyList<TaxLine> lines, int shippingCents, PostalAddress shipTo, CancellationToken ct) =>
-        Task.FromResult(new TaxQuote($"taxcalc_test_{Guid.NewGuid():N}", TaxOn(lines.Sum(l => l.AmountCents) + shippingCents)));
+    public Task<TaxQuote?> CalculateTaxAsync(IReadOnlyList<TaxLine> lines, int shippingCents, PostalAddress shipTo, CancellationToken ct)
+    {
+        FailIfAsked();
+        if (lines.DistinctBy(l => l.VariantId).Count() != lines.Count)
+            throw new InvalidOperationException("Stripe refuses two lines with the same reference.");
+        return Task.FromResult(shipTo.PostalCode == UnknownZip
+            ? null
+            : new TaxQuote($"taxcalc_test_{Guid.NewGuid():N}", TaxOn(lines.Sum(l => l.AmountCents) + shippingCents)));
+    }
 
     public Task<PaymentIntentState> CreatePaymentIntentAsync(string? customerId, int amountCents, int? userId, CancellationToken ct)
     {
@@ -66,8 +84,11 @@ public sealed class FakePayments : IPayments
         return Task.FromResult(_intents[paymentIntentId] = intent with { AmountCents = amountCents });
     }
 
-    public Task<PaymentIntentState> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct) =>
-        Task.FromResult(_intents[paymentIntentId]);
+    public Task<PaymentIntentState?> GetPaymentIntentAsync(string paymentIntentId, CancellationToken ct) =>
+        Task.FromResult(_intents.GetValueOrDefault(paymentIntentId));
+
+    public IAsyncEnumerable<PaymentIntentState> PaidSinceAsync(DateTime sinceUtc, CancellationToken ct) =>
+        _intents.Values.Where(i => i.Status == PaymentIntentState.Succeeded).ToAsyncEnumerable();
 
     public Task CancelPaymentIntentAsync(string paymentIntentId, CancellationToken ct)
     {
@@ -75,28 +96,27 @@ public sealed class FakePayments : IPayments
         return Task.CompletedTask;
     }
 
-    public Task RefundAsync(string paymentIntentId, CancellationToken ct)
+    public async Task RefundAsync(string paymentIntentId, CancellationToken ct)
     {
-        if (Interlocked.Decrement(ref _refundFailures) >= 0)
-            throw new HttpRequestException("Stripe is unavailable (simulated).");
-        Interlocked.Exchange(ref _refundFailures, 0);
-
+        FailIfAsked();
         Refunds.Add(paymentIntentId);
-        return Task.CompletedTask;
+        var returned = await GetReturnedAsync(paymentIntentId, ct);
+        _returned[paymentIntentId] = returned with { RefundedCents = _intents[paymentIntentId].AmountReceivedCents };
     }
+
+    public Task<ReturnedMoney> GetReturnedAsync(string paymentIntentId, CancellationToken ct) =>
+        Task.FromResult(_returned.GetValueOrDefault(paymentIntentId, new ReturnedMoney(0, 0)));
 
     public Task<string> RecordTaxAsync(string calculationId, string orderNumber, CancellationToken ct)
     {
-        if (Interlocked.Decrement(ref _taxRecordingFailures) >= 0)
-            throw new HttpRequestException("Stripe is unavailable (simulated).");
-        Interlocked.Exchange(ref _taxRecordingFailures, 0);
-
+        FailIfAsked();
         TaxRecordedForOrders.Add(orderNumber);
         return Task.FromResult($"taxtxn_test_{orderNumber}");
     }
 
     public Task ReverseTaxAsync(string taxTransactionId, string orderNumber, CancellationToken ct)
     {
+        FailIfAsked();
         TaxReversedForOrders.Add(orderNumber);
         return Task.CompletedTask;
     }

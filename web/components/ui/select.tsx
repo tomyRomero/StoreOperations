@@ -2,12 +2,18 @@
 
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
+import { getNonce } from "get-nonce";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { fieldClasses } from "./input";
 
-const Select = SelectPrimitive.Root;
+// Radix also says "" was picked when a form fills in a saved value, which would clear it. No item can have
+// that value, so it is never a choice.
+function Select({ onValueChange, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
+  return <SelectPrimitive.Root onValueChange={(value) => value && onValueChange?.(value)} {...props} />;
+}
+
 const SelectGroup = SelectPrimitive.Group;
 const SelectValue = SelectPrimitive.Value;
 
@@ -60,6 +66,7 @@ function SelectContent({ className, children, position = "popper", ...props }: R
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
+          nonce={getNonce()}
           className={cn(
             "p-1",
             position === "popper" && "h-(--radix-select-trigger-height) w-full min-w-(--radix-select-trigger-width)"

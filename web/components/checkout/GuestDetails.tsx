@@ -4,20 +4,21 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
-import * as z from "zod";
+import * as z from "@/lib/validation/zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Input } from "../ui/input";
 import { AddressFields, addressFieldsSchema } from "../forms/AddressFields";
-import { useCart } from "../cart/CartProvider";
-import { CheckoutBagSummary } from "./CheckoutBagSummary";
-import { ContinueToPayment, DeliveryOption, stepLegend } from "./ShippingStep";
+import { Button } from "../ui/button";
+import { CheckoutFrame } from "./CheckoutFrame";
+import { DeliveryStep } from "./CheckoutSteps";
 import type { ShippingSettings } from "@/lib/cart";
 import { readGuestDetails, saveGuestDetails } from "@/lib/guest-checkout";
 import { signInPath } from "@/lib/sign-in-path";
+import { email } from "@/lib/validation/email";
 
 const FormSchema = addressFieldsSchema.extend({
-  email: z.string().trim().min(1, "Enter your email").email("Enter an email address").max(256, "Use at most 256 characters"),
+  email,
 });
 
 type Values = z.infer<typeof FormSchema>;
@@ -28,7 +29,6 @@ const empty: Values = { email: "", recipientName: "", line1: "", line2: "", city
 // back to change something starts from what was entered.
 export function GuestDetails({ shipping }: { shipping: ShippingSettings }) {
   const router = useRouter();
-  const { cart } = useCart();
   const [going, setGoing] = useState(false);
   const form = useForm<Values>({ resolver: zodResolver(FormSchema), defaultValues: empty });
 
@@ -55,16 +55,10 @@ export function GuestDetails({ shipping }: { shipping: ShippingSettings }) {
   };
 
   return (
-    <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-12">
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-9">
-          <h1 className="text-[40px] font-semibold leading-none tracking-[-0.05em] lg:text-5xl">Where should it go?</h1>
-          <div className="-mt-3 lg:hidden">
-            <CheckoutBagSummary shipping={shipping} variant="folded" />
-          </div>
-
-          <fieldset className="grid gap-4">
-            <legend className={stepLegend}>Contact</legend>
+    <CheckoutFrame shipping={shipping}>
+      <DeliveryStep>
+        <Form {...form}>
+          <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
             <FormField
               control={form.control}
               name="email"
@@ -74,33 +68,23 @@ export function GuestDetails({ shipping }: { shipping: ShippingSettings }) {
                   <FormControl>
                     <Input type="email" autoComplete="email" {...field} />
                   </FormControl>
-                  <FormDescription>Your confirmation and tracking go here. No account needed.</FormDescription>
                   <FormMessage />
+                  <FormDescription>
+                    Your confirmation and tracking go here. Have an account?{" "}
+                    <Link href={signInPath("/address")} className="text-foreground underline underline-offset-3">
+                      Sign in
+                    </Link>
+                  </FormDescription>
                 </FormItem>
               )}
             />
-            <p className="text-sm text-muted-foreground">
-              Have an account?{" "}
-              <Link href={signInPath("/address")} className="font-semibold text-accent underline-offset-3 hover:underline">
-                Sign in
-              </Link>{" "}
-              to use your saved addresses.
-            </p>
-          </fieldset>
-
-          <fieldset className="grid gap-4">
-            <legend className={stepLegend}>Ship to</legend>
-            <p className="-mt-2 text-sm text-muted-foreground">We ship within the United States. Tax is worked out for this address.</p>
             <AddressFields />
-          </fieldset>
-
-          {shipping && <DeliveryOption shipping={shipping} subtotalCents={cart?.subtotalCents ?? 0} />}
-
-          <ContinueToPayment going={going} />
-        </form>
-      </Form>
-
-      <CheckoutBagSummary shipping={shipping} />
-    </div>
+            <Button type="submit" size="pill" loading={going} className="mt-2">
+              Continue to payment
+            </Button>
+          </form>
+        </Form>
+      </DeliveryStep>
+    </CheckoutFrame>
   );
 }

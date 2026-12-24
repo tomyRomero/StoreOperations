@@ -3,18 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
-import * as z from "zod";
+import * as z from "@/lib/validation/zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, Mail } from "lucide-react";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { api } from "@/lib/api/browser";
 import { problemMessage } from "@/lib/api/problems";
 import { FormAlert } from "./FormAlert";
+import { FormHeading } from "./FormHeading";
+import { LinkSent } from "./LinkSent";
+import { email } from "@/lib/validation/email";
 
 const FormSchema = z.object({
-  email: z.string().trim().min(1, "Enter your email").email("Enter an email address"),
+  email,
 });
 
 // Asks for a reset link. The API answers the same whether or not the email has an account, so this
@@ -40,31 +42,19 @@ export function ForgotPasswordForm() {
 
   if (sentTo) {
     return (
-      <div role="status" className="grid gap-4.5 rounded-[28px] border border-dashed border-foreground/16 p-7">
-        <span className="grid size-12 place-items-center rounded-[14px] bg-accent-subtle text-accent-ink">
-          <Mail className="size-6" strokeWidth={1.8} aria-hidden />
-        </span>
-        <h2 className="font-sans text-[30px] font-semibold leading-tight tracking-[-0.04em]">Check your email</h2>
-        <p className="text-[15px] leading-relaxed text-muted-foreground">
-          If an account uses <span className="font-medium text-foreground">{sentTo}</span>, a reset link is on its way. It works once and expires in an
-          hour.
-        </p>
-        <p className="text-sm text-faint">
-          Nothing after a few minutes? Check spam, or{" "}
-          <button type="button" onClick={() => setSentTo(null)} className="text-ink-2 underline underline-offset-3 hover:text-foreground">
-            send it again
-          </button>
-          .
-        </p>
-      </div>
+      <LinkSent again="send it again" onAgain={() => setSentTo(null)}>
+        If an account uses <span className="font-medium text-foreground">{sentTo}</span>, a reset link is on its way. It works once and expires in an
+        hour.
+      </LinkSent>
     );
   }
 
   return (
     <div className="grid gap-6">
+      <FormHeading title="Forgot your password?">Enter the email on your account and we&apos;ll send a link to choose a new one.</FormHeading>
       {refusal && <FormAlert>{refusal}</FormAlert>}
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
           <FormField
             control={form.control}
             name="email"
@@ -78,13 +68,12 @@ export function ForgotPasswordForm() {
               </FormItem>
             )}
           />
-          <Button type="submit" size="pill" className="mt-1 w-full shadow-glow" loading={form.formState.isSubmitting}>
+          <Button type="submit" size="pill" className="mt-1 w-full" loading={form.formState.isSubmitting}>
             Send reset link
           </Button>
         </form>
       </Form>
-      <Link href="/sign-in" className="inline-flex items-center gap-1.5 justify-self-center text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden />
+      <Link href="/sign-in" className="justify-self-start py-1 text-[15px] font-medium underline underline-offset-3">
         Back to sign in
       </Link>
     </div>

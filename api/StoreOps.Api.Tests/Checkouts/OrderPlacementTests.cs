@@ -29,12 +29,12 @@ public class OrderPlacementTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(sale.Intent.AmountCents, order.TotalCents);
         Assert.Equal(3000, order.SubtotalCents);
         var line = Assert.Single(order.Lines);
-        Assert.Equal((sale.ProductId, 2, 1500, 3000), (line.ProductId, line.Quantity, line.UnitPriceCents, line.LineTotalCents));
+        Assert.Equal((sale.VariantId, 2, 1500, 3000), (line.VariantId, line.Quantity, line.UnitPriceCents, line.LineTotalCents));
         Assert.Null(Assert.Single(order.StatusHistory).ChangedByUserId);
         Assert.Equal($"taxtxn_test_{order.OrderNumber}", order.StripeTaxTransactionId);
 
-        Assert.Equal(3, await StockOfAsync(sale.ProductId));
-        Assert.False(await db.CartItems.AnyAsync(i => i.ProductId == sale.ProductId, Ct));
+        Assert.Equal(3, await StockOfAsync(sale.VariantId));
+        Assert.False(await db.CartItems.AnyAsync(i => i.VariantId == sale.VariantId, Ct));
         Assert.Equal(CheckoutStatus.Completed, await db.Checkouts.Where(c => c.StripePaymentIntentId == sale.Intent.Id).Select(c => c.Status).SingleAsync(Ct));
         Assert.True(await db.ActivityLog.AnyAsync(e => e.Action == ActivityAction.OrderCreated && e.EntityId == order.Id, Ct));
 
@@ -57,7 +57,7 @@ public class OrderPlacementTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.All(responses.Append(later), r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
         await using var db = api.CreateContext();
         Assert.Equal(1, await db.Orders.CountAsync(o => o.StripePaymentIntentId == sale.Intent.Id, Ct));
-        Assert.Equal(4, await StockOfAsync(sale.ProductId));
+        Assert.Equal(4, await StockOfAsync(sale.VariantId));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class OrderPlacementTests(ApiFixture api) : IClassFixture<ApiFixture>
     {
         var sale = await api.PaidCheckoutAsync(quantity: 2, stock: 5);
         // Someone else bought most of it between this customer's checkout and payment
-        await SetStockAsync(sale.ProductId, 1);
+        await SetStockAsync(sale.VariantId, 1);
 
         await StripeEvents.SendAsync(api.Factory.CreateClient(), StripeEvents.PaymentSucceeded(sale.Intent));
 
@@ -74,21 +74,44 @@ public class OrderPlacementTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(OrderStatus.Refunded, order.Status);
         Assert.Contains("sold out", order.StatusHistory.Single(s => s.Status == OrderStatus.Refunded).Note);
         Assert.Contains(sale.Intent.Id, api.Payments.Refunds);
-        Assert.Equal(1, await StockOfAsync(sale.ProductId));
+        Assert.Equal(1, await StockOfAsync(sale.VariantId));
         // The cart stays, so the customer can try again, and no tax is recorded for money given back
-        Assert.True(await db.CartItems.AnyAsync(i => i.ProductId == sale.ProductId, Ct));
+        Assert.True(await db.CartItems.AnyAsync(i => i.VariantId == sale.VariantId, Ct));
         Assert.DoesNotContain(order.OrderNumber, api.Payments.TaxRecordedForOrders);
         Assert.Equal("refunded", (await ResultAsync(sale)).GetProperty("result").GetString());
+    }
+
+    [Fact]
+    public async Task Two_shoppers_paying_for_the_last_medium_cannot_both_get_it()
+    {
+        var sweater = await api.AddSweaterAsync(mediums: 1, larges: 5);
+        var sales = new List<Sale>();
+        for (var i = 0; i < 2; i++)
+        {
+            var shopper = await api.CreateCustomerClientAsync();
+            await shopper.PostAsJsonAsync("/api/cart/items", new { variantId = sweater.Medium, quantity = 1 }, Ct);
+            sales.Add(await api.PayForCartAsync(shopper, sweater.Medium));
+        }
+
+        await Task.WhenAll(sales.Select(api.WebhookArrivesAsync));
+
+        await using var db = api.CreateContext();
+        var intents = sales.Select(s => s.Intent.Id).ToList();
+        var statuses = await db.Orders.Where(o => intents.Contains(o.StripePaymentIntentId)).Select(o => o.Status).ToListAsync(Ct);
+        Assert.Equal([OrderStatus.Pending, OrderStatus.Refunded], statuses.Order());
+        Assert.Single(api.Payments.Refunds, intents.Contains);
+        Assert.Equal(0, await StockOfAsync(sweater.Medium));
+        Assert.Equal(5, await StockOfAsync(sweater.Large));
     }
 
     [Fact]
     public async Task When_one_line_sold_out_the_stock_taken_for_the_others_is_put_back()
     {
         var customer = await api.CreateCustomerClientAsync();
-        var plenty = await api.AddProductAsync(stock: 10);
-        var scarce = await api.AddProductAsync(stock: 1);
-        await customer.PostAsJsonAsync("/api/cart/items", new { productId = plenty, quantity = 3 }, Ct);
-        await customer.PostAsJsonAsync("/api/cart/items", new { productId = scarce, quantity = 1 }, Ct);
+        var plenty = await api.AddVariantAsync(stock: 10);
+        var scarce = await api.AddVariantAsync(stock: 1);
+        await customer.PostAsJsonAsync("/api/cart/items", new { variantId = plenty, quantity = 3 }, Ct);
+        await customer.PostAsJsonAsync("/api/cart/items", new { variantId = scarce, quantity = 1 }, Ct);
         var sale = await api.PayForCartAsync(customer, plenty);
         await SetStockAsync(scarce, 0);
 
@@ -110,25 +133,22 @@ public class OrderPlacementTests(ApiFixture api) : IClassFixture<ApiFixture>
         var order = await db.Orders.SingleAsync(o => o.StripePaymentIntentId == sale.Intent.Id, Ct);
         Assert.Equal(OrderStatus.Refunded, order.Status);
         Assert.Contains(sale.Intent.Id, api.Payments.Refunds);
-        Assert.Equal(5, await StockOfAsync(sale.ProductId));
+        Assert.Equal(5, await StockOfAsync(sale.VariantId));
     }
 
     [Fact]
-    public async Task If_recording_tax_fails_stripes_retry_finishes_the_job()
+    public async Task If_recording_tax_fails_the_order_stands_and_the_tax_is_recorded_later()
     {
         var sale = await api.PaidCheckoutAsync(quantity: 1, stock: 5);
-        var payload = StripeEvents.PaymentSucceeded(sale.Intent);
-        api.Payments.FailNextTaxRecording();
+        api.Payments.FailNext(nameof(IPayments.RecordTaxAsync));
 
-        var failed = await StripeEvents.SendAsync(api.Factory.CreateClient(), payload);
-        var retried = await StripeEvents.SendAsync(api.Factory.CreateClient(), payload);
+        await api.WebhookArrivesAsync(sale);
+        await api.RecoverPaymentsAsync();
 
-        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
         await using var db = api.CreateContext();
         var order = await db.Orders.SingleAsync(o => o.StripePaymentIntentId == sale.Intent.Id, Ct);
         Assert.Equal($"taxtxn_test_{order.OrderNumber}", order.StripeTaxTransactionId);
-        Assert.Equal(4, await StockOfAsync(sale.ProductId));
+        Assert.Equal(4, await StockOfAsync(sale.VariantId));
     }
 
     [Fact]
@@ -161,25 +181,44 @@ public class OrderPlacementTests(ApiFixture api) : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task Until_the_webhook_arrives_the_confirmation_page_waits()
+    public async Task The_confirmation_page_places_a_paid_order_its_webhook_never_did()
     {
         var sale = await api.PaidCheckoutAsync(quantity: 1, stock: 5);
 
-        Assert.Equal("processing", (await ResultAsync(sale)).GetProperty("result").GetString());
+        var result = await ResultAsync(sale);
+        await api.WebhookArrivesAsync(sale);
+
+        Assert.Equal("paid", result.GetProperty("result").GetString());
+        Assert.NotNull(result.GetProperty("orderNumber").GetString());
+        // The late webhook finds the order there
+        Assert.Equal(4, await StockOfAsync(sale.VariantId));
+    }
+
+    [Fact]
+    public async Task A_payment_nobody_reported_still_becomes_one_order()
+    {
+        var sale = await api.PaidCheckoutAsync(quantity: 1, stock: 5);
+
+        await api.RecoverPaymentsAsync();
+        await api.RecoverPaymentsAsync();
+
+        await using var db = api.CreateContext();
+        Assert.Equal(1, await db.Orders.CountAsync(o => o.StripePaymentIntentId == sale.Intent.Id, Ct));
+        Assert.Equal(4, await StockOfAsync(sale.VariantId));
     }
 
     private static async Task<JsonElement> ResultAsync(Sale sale) =>
         await sale.Customer.GetFromJsonAsync<JsonElement>($"/api/checkout/result?paymentIntentId={sale.Intent.Id}", Ct);
 
-    private async Task<int> StockOfAsync(int productId)
+    private async Task<int> StockOfAsync(int variantId)
     {
         await using var db = api.CreateContext();
-        return await db.Products.Where(p => p.Id == productId).Select(p => p.Stock).SingleAsync(Ct);
+        return await db.ProductVariants.Where(v => v.Id == variantId).Select(v => v.Stock).SingleAsync(Ct);
     }
 
-    private async Task SetStockAsync(int productId, int stock)
+    private async Task SetStockAsync(int variantId, int stock)
     {
         await using var db = api.CreateContext();
-        await db.Products.Where(p => p.Id == productId).ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, stock), Ct);
+        await db.ProductVariants.Where(v => v.Id == variantId).ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, stock), Ct);
     }
 }

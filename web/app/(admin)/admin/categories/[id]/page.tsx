@@ -6,16 +6,17 @@ import { CategoryForm } from "@/components/admin/categories/CategoryForm";
 import { DeleteCategoryButton } from "@/components/admin/categories/DeleteCategoryButton";
 import { Button } from "@/components/ui/button";
 import { getAdminCategory } from "@/lib/data/admin-catalog";
+import { idIn } from "@/lib/paging";
 
 type Props = { params: Promise<{ id: string }> };
 
 async function categoryFor(props: Props) {
-  const id = Number((await props.params).id);
-  return Number.isInteger(id) && id > 0 ? getAdminCategory(id) : null;
+  const id = idIn((await props.params).id);
+  return id ? getAdminCategory(id) : null;
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
-  return { title: (await categoryFor(props))?.name ?? "Category" };
+  return { title: (await categoryFor(props))?.name ?? "Department" };
 }
 
 export default async function CategoryPage(props: Props) {
@@ -25,13 +26,13 @@ export default async function CategoryPage(props: Props) {
   return (
     <>
       <AdminPageHeader
-        back={{ href: "/admin/categories", label: "All categories" }}
+        back={{ href: "/admin/categories", label: "Departments" }}
         title={category.name}
         description={`${category.productCount} ${category.productCount === 1 ? "product" : "products"}, archived ones included`}
         actions={
           <>
             {category.productCount > 0 && (
-              <Button asChild variant="ghost">
+              <Button asChild variant="outline">
                 <Link href={`/admin/products?category=${category.id}&status=all`}>See its products</Link>
               </Button>
             )}
@@ -39,15 +40,13 @@ export default async function CategoryPage(props: Props) {
           </>
         }
       />
-      <section className="max-w-2xl rounded-xl border bg-card p-5 sm:p-6">
-        {/* A new version (after a save) starts the form again from it */}
-        <CategoryForm key={`${category.name}-${category.imageKey}`} category={category} />
-        {!category.canDelete && (
-          <p className="mt-6 border-t pt-4 text-sm text-muted-foreground">
-            Only an empty category can be deleted. Move its products to another category first, archived ones too.
-          </p>
-        )}
-      </section>
+      {/* A new version (after a save or a conflict) starts the form again from it */}
+      <CategoryForm key={category.rowVersion} category={category} />
+      {!category.canDelete && (
+        <p className="mt-4.5 text-sm text-muted-foreground">
+          Only an empty department can be deleted. Move its products to another department first, archived ones too.
+        </p>
+      )}
     </>
   );
 }

@@ -13,6 +13,26 @@ public static class StripeEvents
     public const string WebhookSecret = "whsec_test_signing_secret";
 
     public static string PaymentSucceeded(PaymentIntentState intent, int? amountReceivedCents = null) =>
+        Event("payment_intent.succeeded", new
+        {
+            id = intent.Id,
+            @object = "payment_intent",
+            amount = intent.AmountCents,
+            amount_received = amountReceivedCents ?? intent.AmountReceivedCents,
+            currency = "usd",
+            status = "succeeded",
+        });
+
+    public static string ChargeRefunded(string paymentIntentId) =>
+        Event("charge.refunded", new { id = "ch_test", @object = "charge", payment_intent = paymentIntentId });
+
+    public static string DisputeCreated(string paymentIntentId) =>
+        Event("charge.dispute.created", new { id = "dp_test", @object = "dispute", payment_intent = paymentIntentId });
+
+    public static string Other(string type) =>
+        Event(type, new { id = $"cus_test_{Guid.NewGuid():N}", @object = "customer" });
+
+    private static string Event(string type, object data) =>
         JsonSerializer.Serialize(new
         {
             id = $"evt_test_{Guid.NewGuid():N}",
@@ -21,31 +41,8 @@ public static class StripeEvents
             created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             livemode = false,
             pending_webhooks = 1,
-            type = "payment_intent.succeeded",
-            data = new
-            {
-                @object = new
-                {
-                    id = intent.Id,
-                    @object = "payment_intent",
-                    amount = intent.AmountCents,
-                    amount_received = amountReceivedCents ?? intent.AmountReceivedCents,
-                    currency = "usd",
-                    status = "succeeded",
-                },
-            },
-        });
-
-    public static string Other(string type) =>
-        JsonSerializer.Serialize(new
-        {
-            id = $"evt_test_{Guid.NewGuid():N}",
-            @object = "event",
-            api_version = Stripe.StripeConfiguration.ApiVersion,
-            created = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            livemode = false,
             type,
-            data = new { @object = new { id = $"cus_test_{Guid.NewGuid():N}", @object = "customer" } },
+            data = new { @object = data },
         });
 
     public static Task<HttpResponseMessage> SendAsync(HttpClient client, string payload, string secret = WebhookSecret)

@@ -1,10 +1,8 @@
-<EmailLayout StoreName="@Model.StoreName" SupportEmail="@Model.SupportEmail">
-    <div style="font-size:20px;font-weight:bold;text-align:center;">You're subscribed</div>
-    <p style="text-align:center;color:#444444;">
+<EmailLayout StoreName="@Model.StoreName" Title="You're subscribed" SupportEmail="@Model.SupportEmail" UnsubscribeUrl="@Model.UnsubscribeUrl">
+    <p style="@EmailStyles.Text">
         Thanks for signing up for @Model.StoreName news: new arrivals and deals, now and then.
     </p>
     <EmailButton Href="@Model.ShopUrl" Text="Visit the store" />
-    <UnsubscribeNote StoreName="@Model.StoreName" Url="@Model.UnsubscribeUrl" />
 </EmailLayout>
 
 @code {

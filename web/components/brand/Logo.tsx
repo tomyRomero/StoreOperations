@@ -2,7 +2,7 @@ import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 type MarkProps = {
-  // The store's own logo from Theme and brand. Without one, a tile swept through the brand glows.
+  // The store's own logo from Theme and brand. Without one, a ring swept through the brand glows.
   logoUrl?: string | null;
   className?: string;
 };
@@ -16,23 +16,15 @@ export function LogoMark({ logoUrl, className }: MarkProps) {
       </span>
     );
   }
-  return <span aria-hidden className={cn("size-7 shrink-0 rounded-[9px] bg-brand-sweep", className)} />;
+  return <span aria-hidden className={cn("size-6 shrink-0 brand-ring", className)} />;
 }
 
-type LogoProps = {
-  name: string;
-  logoUrl?: string | null;
-  // The smaller size for phone headers
-  compact?: boolean;
-  className?: string;
-};
-
 // The mark and the store's name. The name is real text, so it reads as the store's name.
-export function Logo({ name, logoUrl, compact = false, className }: LogoProps) {
+export function Logo({ name, logoUrl }: { name: string; logoUrl: string | null }) {
   return (
-    <span className={cn("inline-flex items-center", compact ? "gap-2" : "gap-2.5", className)}>
-      <LogoMark logoUrl={logoUrl} className={cn(compact && "size-6 rounded-lg")} />
-      <span className={cn("font-semibold tracking-[-0.02em]", compact ? "text-[17px]" : "text-[19px]")}>{name}</span>
+    <span className="inline-flex min-w-0 items-center gap-2.5">
+      <LogoMark logoUrl={logoUrl} />
+      <span className="line-clamp-2 text-[19px]/[1.15] font-semibold tracking-[-0.03em] [overflow-wrap:anywhere]">{name}</span>
     </span>
   );
 }

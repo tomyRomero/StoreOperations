@@ -8,16 +8,19 @@ export function formatDate(utc: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone }).format(new Date(utc));
 }
 
-const relative = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
-
-// "just now", "5 minutes ago", "3 hours ago", "2 days ago"
-export function formatTimeAgo(utc: string, now: Date): string {
-  const minutes = Math.floor((now.getTime() - new Date(utc).getTime()) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return relative.format(-minutes, "minute");
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return relative.format(-hours, "hour");
-  return relative.format(-Math.floor(hours / 24), "day");
+// A moment beside others on the store's calendar: "Today, 8:05 am", "Mon, 4:12 pm" within the last week, else "Dec 3"
+// ("Dec 3, 2025" in another year)
+export function formatMoment(utc: string, timeZone: string, now: Date): string {
+  const when = new Date(utc);
+  const day = storeDay(utc, timeZone);
+  const daysAgo = (Date.parse(storeDay(now, timeZone)) - Date.parse(day)) / 86_400_000;
+  if (daysAgo >= 7) {
+    const year = day.slice(0, 4) === storeDay(now, timeZone).slice(0, 4) ? undefined : "numeric";
+    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year, timeZone }).format(when);
+  }
+  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(when).toLowerCase();
+  const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone }).format(when);
+  return `${daysAgo === 0 ? "Today" : daysAgo === 1 ? "Yesterday" : weekday}, ${time}`;
 }
 
 // A date without a time (an estimated delivery day) is already a calendar day: shown as written
@@ -25,14 +28,28 @@ export function formatDay(date: string): string {
   return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
 }
 
-export function addressLines(address: PostalAddress): string[] {
+// The store's calendar day of a moment, as "2026-09-30"
+export function storeDay(utc: string | Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(utc));
+}
+
+// A calendar day beside others: "Mon, Dec 21", with its year when that isn't today's
+export function formatWeekday(day: string, today: string): string {
+  const year = day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric";
+  return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year, timeZone: "UTC" }).format(new Date(day));
+}
+
+// Also an address on its way to the API, which can leave out what's optional
+type AddressParts = Pick<PostalAddress, "recipientName" | "line1" | "city"> & Partial<PostalAddress>;
+
+export function addressLines(address: AddressParts): string[] {
   const cityLine = [address.city, [address.state, address.postalCode].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-  return [address.line1, address.line2, cityLine, address.countryCode].filter((line): line is string => Boolean(line));
+  return [address.line1, address.line2, cityLine].filter((line): line is string => Boolean(line));
 }
 
 // One line, for a dropdown or a summary: "Ada Lovelace, 1 Main St, Springfield, IL 62701"
-export function addressOneLine(address: PostalAddress): string {
-  return [address.recipientName, ...addressLines(address).slice(0, -1)].join(", ");
+export function addressOneLine(address: AddressParts): string {
+  return [address.recipientName, ...addressLines(address)].join(", ");
 }
 
 const statusLabels: Record<OrderStatus, string> = {
@@ -47,12 +64,27 @@ export function orderStatusLabel(status: OrderStatus): string {
   return statusLabels[status];
 }
 
+// A username where a person is meant: "mara" reads "Mara"
+export function personName(username: string): string {
+  return username.charAt(0).toUpperCase() + username.slice(1);
+}
+
+// "1 order", "1,482 orders"
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+}
+
+// How many a search or a filter found: "1 product matches", "3 products match"
+export function matches(n: number, one: string): string {
+  return `${plural(n, one)} ${n === 1 ? "matches" : "match"}`;
+}
+
 const carrierNames: Record<Carrier, string> = {
   ups: "UPS",
   usps: "USPS",
   fedex: "FedEx",
   dhl: "DHL",
-  other: "Carrier",
+  other: "Another carrier",
 };
 
 export function carrierName(carrier: Carrier): string {
@@ -66,28 +98,36 @@ export function shippingSummary(settings: Pick<StoreSettings, "shippingFlatRateC
   if (settings.freeShippingThresholdCents !== null) {
     return settings.shippingFlatRateCents === 0
       ? "Free shipping on every order"
-      : `Free shipping on orders over ${formatMoney(settings.freeShippingThresholdCents)}`;
+      : `Free shipping on orders from ${formatMoneyBrief(settings.freeShippingThresholdCents)}`;
   }
-  return settings.shippingFlatRateCents === 0 ? "Free shipping on every order" : `${formatMoney(settings.shippingFlatRateCents)} flat-rate shipping`;
+  return settings.shippingFlatRateCents === 0 ? "Free shipping on every order" : `${formatMoneyBrief(settings.shippingFlatRateCents)} flat-rate shipping`;
 }
 
-// The same promise as one sentence, for the home page: "Flat $10 shipping, and free over $75."
-export function shippingSentence(settings: Pick<StoreSettings, "shippingFlatRateCents" | "freeShippingThresholdCents">): string {
+// The same promise under a heading: "Free shipping from $75", "$8 on anything smaller."
+export function shippingOffer(settings: Pick<StoreSettings, "shippingFlatRateCents" | "freeShippingThresholdCents">): { title: string; text: string } {
   const flat = settings.shippingFlatRateCents;
   const free = settings.freeShippingThresholdCents;
-  if (flat === 0 || free === 0) return "Free shipping on every order.";
-  if (free === null) return `Flat ${formatMoneyBrief(flat)} shipping on every order.`;
-  return `Flat ${formatMoneyBrief(flat)} shipping, and free over ${formatMoneyBrief(free)}.`;
+  if (flat === 0 || free === 0) return { title: "Free shipping", text: "On every order, whatever its size." };
+  if (free === null) return { title: `${formatMoneyBrief(flat)} shipping`, text: "One price, however much you buy." };
+  return { title: `Free shipping from ${formatMoneyBrief(free)}`, text: `${formatMoneyBrief(flat)} on anything smaller.` };
 }
 
-export function returnsSummary(settings: Pick<StoreSettings, "returnPolicy" | "returnWindowDays">): string {
-  const days = settings.returnWindowDays;
-  switch (settings.returnPolicy) {
-    case "exchanges":
-      return days ? `Exchanges within ${days} days` : "Exchanges accepted";
-    case "refunds":
-      return days ? `Refunds within ${days} days` : "Refunds accepted";
-    default:
-      return "All sales are final";
-  }
+// How soon an order is on its way: "the same day", "within a day", "within 3 days"
+export function dispatchTime(days: number): string {
+  return days === 0 ? "the same day" : days === 1 ? "within a day" : `within ${days} days`;
+}
+
+export function returnsSummary({ returnPolicy, returnWindowDays: days }: Pick<StoreSettings, "returnPolicy" | "returnWindowDays">): string {
+  if (returnPolicy === "no_returns") return "All sales are final";
+  const what = returnPolicy === "refunds" ? "Refunds" : "Exchanges";
+  return days ? `${what} within ${plural(days, "day")}` : `${what} accepted`;
+}
+
+// The same promise under a heading: "30 days to change your mind", "Send it back for a refund."
+export function returnsOffer({ returnPolicy, returnWindowDays: days }: Pick<StoreSettings, "returnPolicy" | "returnWindowDays">): { title: string; text: string } {
+  if (returnPolicy === "no_returns") return { title: "Final sale", text: "All sales are final." };
+  return {
+    title: days ? `${plural(days, "day")} to change your mind` : "You can change your mind",
+    text: returnPolicy === "refunds" ? "Send it back for a refund." : "Send it back and swap it for something else.",
+  };
 }

@@ -23,8 +23,6 @@ public sealed class ImagesController(ImageStorage images) : ControllerBase
             return NotFound();
 
         Response.Headers.CacheControl = "public, max-age=31536000, immutable";
-        // Browsers must trust the declared image type and never guess another (such as HTML)
-        Response.Headers.XContentTypeOptions = "nosniff";
         return File(image.Content, image.ContentType);
     }
 }

@@ -16,9 +16,9 @@ public class GuestCheckoutTests(ApiFixture api) : IClassFixture<ApiFixture>
     public async Task A_guest_checks_out_the_cart_from_their_browser()
     {
         var guest = api.Factory.CreateClient();
-        var productId = await api.AddProductAsync(priceCents: 1250, stock: 20);
+        var variantId = await api.AddVariantAsync(priceCents: 1250, stock: 20);
 
-        var quote = await QuoteOf(await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("a.guest@example.test", productId, 2), Ct));
+        var quote = await QuoteOf(await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("a.guest@example.test", variantId, 2), Ct));
 
         // The browser sends products and quantities; the prices come from the store
         Assert.Equal(2500, quote.GetProperty("subtotalCents").GetInt32());
@@ -40,11 +40,11 @@ public class GuestCheckoutTests(ApiFixture api) : IClassFixture<ApiFixture>
     public async Task Starting_again_in_the_same_browser_updates_the_same_quote_and_payment()
     {
         var guest = api.Factory.CreateClient();
-        var productId = await api.AddProductAsync(priceCents: 1000, stock: 20);
-        var first = await QuoteOf(await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("again@example.test", productId), Ct));
+        var variantId = await api.AddVariantAsync(priceCents: 1000, stock: 20);
+        var first = await QuoteOf(await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("again@example.test", variantId), Ct));
         var createdBefore = api.Payments.PaymentIntentsCreated;
 
-        var second = await QuoteOf(await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("again@example.test", productId, 3), Ct));
+        var second = await QuoteOf(await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("again@example.test", variantId, 3), Ct));
 
         Assert.Equal(first.GetProperty("checkoutId").GetInt32(), second.GetProperty("checkoutId").GetInt32());
         Assert.Equal(PaymentIntentIdOf(first), PaymentIntentIdOf(second));
@@ -52,7 +52,7 @@ public class GuestCheckoutTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(3000, second.GetProperty("subtotalCents").GetInt32());
 
         // Another browser is another guest
-        var other = await QuoteOf(await api.Factory.CreateClient().PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("again@example.test", productId), Ct));
+        var other = await QuoteOf(await api.Factory.CreateClient().PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("again@example.test", variantId), Ct));
         Assert.NotEqual(first.GetProperty("checkoutId").GetInt32(), other.GetProperty("checkoutId").GetInt32());
     }
 
@@ -80,6 +80,7 @@ public class GuestCheckoutTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal("paid", result.GetProperty("result").GetString());
         Assert.Equal(order.OrderNumber, result.GetProperty("orderNumber").GetString());
         Assert.Equal(order.AccessToken, result.GetProperty("orderToken").GetString());
+        Assert.Equal(sale.VariantId, Assert.Single(result.GetProperty("variantIds").EnumerateArray()).GetInt32());
 
         // The link opens the order for anyone holding it, with no account
         var page = await api.Factory.CreateClient().GetFromJsonAsync<JsonElement>($"/api/orders/{order.AccessToken}", Ct);
@@ -114,12 +115,12 @@ public class GuestCheckoutTests(ApiFixture api) : IClassFixture<ApiFixture>
     public async Task A_guest_needs_an_email_an_address_and_something_to_buy()
     {
         var guest = api.Factory.CreateClient();
-        var productId = await api.AddProductAsync();
-        var archivedId = await api.AddProductAsync(archived: true);
+        var variantId = await api.AddVariantAsync();
+        var archivedId = await api.AddVariantAsync(archived: true);
 
-        var badEmail = await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("not-an-email", productId), Ct);
+        var badEmail = await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("not-an-email", variantId), Ct);
         var noAddress = await guest.PostAsJsonAsync("/api/checkout/guest",
-            new { email = "a@example.test", items = new[] { new { productId, quantity = 1 } } }, Ct);
+            new { email = "a@example.test", items = new[] { new { variantId, quantity = 1 } } }, Ct);
         var nothing = await guest.PostAsJsonAsync("/api/checkout/guest",
             new { email = "a@example.test", address = new { recipientName = "A", line1 = "1 A St", city = "Austin", countryCode = "US" }, items = Array.Empty<object>() }, Ct);
         var archived = await guest.PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("a@example.test", archivedId), Ct);
@@ -142,8 +143,8 @@ public class GuestCheckoutTests(ApiFixture api) : IClassFixture<ApiFixture>
         await SetGuestCheckoutAsync(false);
         try
         {
-            var productId = await api.AddProductAsync();
-            var response = await api.Factory.CreateClient().PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("a@example.test", productId), Ct);
+            var variantId = await api.AddVariantAsync();
+            var response = await api.Factory.CreateClient().PostAsJsonAsync("/api/checkout/guest", Shopping.GuestCheckout("a@example.test", variantId), Ct);
 
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Equal("GUEST_CHECKOUT_OFF", await CodeOf(response));
@@ -241,9 +242,7 @@ public class GuestCheckoutTests(ApiFixture api) : IClassFixture<ApiFixture>
 
         var list = await admin.GetFromJsonAsync<JsonElement>($"/api/admin/orders?search={Uri.EscapeDataString(sale.Email)}", Ct);
         var row = Assert.Single(list.GetProperty("items").EnumerateArray());
-        Assert.True(row.GetProperty("isGuest").GetBoolean());
         Assert.Equal("Guest shopper", row.GetProperty("customerName").GetString());
-        Assert.Equal(sale.Email, row.GetProperty("customerEmail").GetString());
 
         var opened = await admin.GetFromJsonAsync<JsonElement>($"/api/admin/orders/{order.OrderNumber}", Ct);
         Assert.Equal(JsonValueKind.Null, opened.GetProperty("customerId").ValueKind);

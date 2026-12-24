@@ -1,125 +1,107 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { TriangleAlert } from "lucide-react";
 import { ProductThumb } from "@/components/products/ProductThumb";
 import { QuantityStepper } from "@/components/shared/QuantityStepper";
 import type { CartLine } from "@/lib/api/types";
-import { formatMoney } from "@/lib/money";
+import { isGone, lineTitle } from "@/lib/cart";
+import { formatMoneyBrief } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { issueMessage, useCart } from "./CartProvider";
+import { bagPicture, bagRow } from "./CartSkeleton";
 
 type Props = {
   line: CartLine;
-  // The drawer's compact row, or the bag page's card
-  variant?: "drawer" | "page";
-  // A line just added glows for a moment
-  highlighted?: boolean;
-  // Following the product link from the drawer closes it
+  size: "sm" | "lg";
+  // Just added, or put back: it glows for a moment and takes the focus
+  highlighted: boolean;
+  // Following the product link from the panel closes it
   onNavigate?: () => void;
 };
 
+const quiet = "text-[15px] text-muted-foreground";
+const textButton = "py-1 underline underline-offset-3";
+
 // A line the store can't sell as it is says why, with a one-tap fix
-export function CartLineItem({ line, variant = "drawer", highlighted = false, onNavigate }: Props) {
+export function CartLineItem({ line, size, highlighted, onNavigate }: Props) {
   const cart = useCart();
   const [busy, setBusy] = useState(false);
-  const page = variant === "page";
+  const name = useRef<HTMLAnchorElement>(null);
+  const large = size === "lg";
+  const href = `/products/${line.productId}?variant=${line.variantId}`;
   const regular = line.compareAtPriceCents !== null && line.compareAtPriceCents > line.priceCents ? line.compareAtPriceCents : null;
+  const gone = isGone(line);
+
+  useEffect(() => {
+    if (!highlighted) return;
+    name.current?.focus({ preventScroll: true });
+    name.current?.closest("li")?.scrollIntoView({ block: "nearest" });
+  }, [highlighted]);
 
   const change = async (quantity: number) => {
     setBusy(true);
-    await cart.setQuantity(line.productId, quantity);
+    await cart.setQuantity(line.variantId, quantity);
     setBusy(false);
   };
 
-  // The bag then offers Undo where the line was (RemovedNotice)
-  const remove = async () => {
-    setBusy(true);
-    await cart.remove(line.productId);
-    setBusy(false);
-  };
-
-  const fix =
-    line.issue === "not_enough_stock"
-      ? { label: `Set to ${line.stock}`, run: () => change(line.stock) }
-      : line.issue
-        ? { label: "Remove it", run: remove }
-        : null;
-
+  // The name's row is two lines tall from the start, so a second one of something doesn't push the rest down
   return (
-    <li
-      className={cn(
-        "grid items-start gap-3.5",
-        page
-          ? "grid-cols-[96px_minmax(0,1fr)_auto] rounded-[24px] border bg-card p-3.5 sm:grid-cols-[148px_minmax(0,1fr)_auto] sm:items-center sm:gap-6 sm:p-4"
-          : "grid-cols-[84px_minmax(0,1fr)_auto] border-t border-foreground/7 py-4 first:border-t-0",
-        highlighted && "animate-highlight rounded-2xl",
-      )}
-    >
-      <Link href={`/products/${line.productId}`} onClick={onNavigate} tabIndex={-1} aria-hidden>
+    <li className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto]", large ? bagRow : "gap-x-4 border-b py-4", highlighted && "animate-highlight")}>
+      <Link href={href} onClick={onNavigate} tabIndex={-1} aria-hidden className="row-span-2">
         <ProductThumb
-          productId={line.productId}
           imageUrl={line.imageUrl}
-          sizes={page ? "148px" : "84px"}
-          className={page ? "size-24 rounded-[18px] sm:size-37" : "size-21 rounded-[18px]"}
+          light={line.light}
+          isCutOut={line.isCutOut}
+          sizes={large ? "132px" : "92px"}
+          className={cn(large ? [bagPicture, "sm:p-2"] : "size-23 rounded-[min(var(--card-radius),18px)]", gone && "opacity-50")}
         />
       </Link>
 
-      <div className={cn("grid min-w-0 content-start", page ? "gap-1.5" : "gap-1")}>
-        <Link
-          href={`/products/${line.productId}`}
-          onClick={onNavigate}
-          className={cn("truncate font-semibold hover:underline", page ? "text-lg tracking-[-0.02em] sm:text-xl" : "text-[15px]")}
-        >
+      <div className="min-h-12 min-w-0 [overflow-wrap:anywhere]">
+        <Link ref={name} href={href} onClick={onNavigate} className={cn("inline-block font-medium hover:underline", large && "sm:text-lg")}>
           {line.name}
         </Link>
-        <span className={cn("tabular-nums text-muted-foreground", page ? "text-sm" : "text-[13px]")}>
-          {formatMoney(line.priceCents)} each{regular !== null && <span className="text-sale"> · sale price</span>}
-        </span>
-
-        {line.issue && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-warning">
-            <TriangleAlert className="size-4 shrink-0" aria-hidden />
-            {issueMessage(line)}
-            {fix && (
-              <button type="button" onClick={fix.run} disabled={busy} className="text-accent underline-offset-4 hover:underline">
-                {fix.label}
-              </button>
-            )}
-          </p>
-        )}
-
-        <div className={cn("flex items-center gap-3", page ? "mt-2.5 sm:gap-4" : "mt-1.5")}>
-          {line.issue !== "unavailable" && line.issue !== "out_of_stock" && (
-            <QuantityStepper
-              value={line.quantity}
-              onChange={change}
-              max={Math.min(Math.max(line.stock, 1), 99)}
-              disabled={busy}
-              size="sm"
-              label={`Quantity of ${line.name}`}
-            />
-          )}
-          <button
-            type="button"
-            onClick={remove}
-            disabled={busy}
-            className={cn("text-muted-foreground underline underline-offset-3 hover:text-foreground", page ? "text-sm" : "text-[13px]")}
-          >
-            Remove<span className="sr-only"> {line.name}</span>
-          </button>
-        </div>
+        {line.variantName && <p className={quiet}>{line.variantName}</p>}
       </div>
 
-      <div className="grid justify-items-end gap-0.5 font-mono tabular-nums">
-        {regular !== null && <span className="sr-only">Was {formatMoney(regular * line.quantity)}, now </span>}
-        <span className={cn("font-medium", page ? "text-base sm:text-lg" : "text-[15px]", regular !== null && "text-sale")}>{formatMoney(line.lineTotalCents)}</span>
-        {regular !== null && (
-          <s aria-hidden className={cn("text-faint", page ? "text-[13px]" : "text-xs")}>
-            {formatMoney(regular * line.quantity)}
-          </s>
+      <div className="text-right tabular-nums">
+        {regular !== null && <span className="sr-only">Was {formatMoneyBrief(regular * line.quantity)}, now </span>}
+        <p className={cn("font-medium", large && "sm:text-lg", regular !== null && "text-sale", gone && "text-muted-foreground")}>
+          {regular !== null && (
+            <s aria-hidden className="mr-2 font-normal text-muted-foreground">
+              {formatMoneyBrief(regular * line.quantity)}
+            </s>
+          )}
+          {formatMoneyBrief(line.lineTotalCents)}
+        </p>
+        {line.quantity > 1 && <p className={quiet}>{formatMoneyBrief(line.priceCents)} each</p>}
+      </div>
+
+      <div className="col-span-2 mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+        {line.issue && <p className="text-[15px] font-medium text-warning">{issueMessage(line)}</p>}
+        {line.issue === "not_enough_stock" && (
+          <>
+            <button type="button" onClick={() => void change(line.stock).then(() => name.current?.focus())} disabled={busy} className={cn(textButton, "text-[15px] font-medium")}>
+              Take {line.stock}
+            </button>
+            {/* The count goes on the next row */}
+            <span className="basis-full" />
+          </>
         )}
+        {!gone && (
+          <QuantityStepper
+            value={line.quantity}
+            onChange={change}
+            max={Math.min(Math.max(line.stock, 1), 99)}
+            disabled={busy}
+            size="sm"
+            label={`Quantity of ${lineTitle(line)}`}
+          />
+        )}
+        <button type="button" onClick={() => void cart.remove(line.variantId)} disabled={busy} className={cn(quiet, textButton, "hover:text-foreground")}>
+          Remove<span className="sr-only"> {lineTitle(line)}</span>
+        </button>
       </div>
     </li>
   );

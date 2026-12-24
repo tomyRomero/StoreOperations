@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { change, greeting, labelIndexes, niceTicks, parseRange } from "@/lib/dashboard";
-import { formatMoneyShort } from "@/lib/money";
 
 describe("dashboard range", () => {
   it("accepts only the offered periods, defaulting to 30 days", () => {
@@ -48,14 +47,6 @@ describe("date labels", () => {
   it("spread the labels evenly, keeping the first and last", () => {
     expect(labelIndexes(30, 5)).toEqual([0, 7, 15, 22, 29]);
     expect(labelIndexes(90, 2)).toEqual([0, 89]);
-  });
-});
-
-describe("short money", () => {
-  it("keeps axis labels short", () => {
-    expect(formatMoneyShort(25_000)).toBe("$250");
-    expect(formatMoneyShort(250_000)).toBe("$2.5K");
-    expect(formatMoneyShort(0)).toBe("$0");
   });
 });
 

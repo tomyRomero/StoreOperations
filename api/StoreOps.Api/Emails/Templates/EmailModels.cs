@@ -35,14 +35,14 @@ public sealed record OrderStatusEmailModel(
     string? TrackingUrl,
     DateOnly? EstimatedDelivery,
     string? Note,
-    int? RefundedCents)
+    int? RefundCents)
 {
     public string Headline => Status switch
     {
         OrderStatus.Shipped => "Your order is on its way",
         OrderStatus.Delivered => "Your order was delivered",
         OrderStatus.Cancelled => "Your order was cancelled",
-        OrderStatus.Refunded => "Your order was refunded",
+        OrderStatus.Refunded => "Your order is being refunded",
         _ => $"Your order is {Status.ToString().ToLowerInvariant()}",
     };
 }

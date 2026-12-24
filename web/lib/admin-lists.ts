@@ -9,10 +9,6 @@ export function oneOf<T extends string>(value: string | string[] | undefined, al
   return allowed.find((option) => option === one);
 }
 
-export function pageNumber(value: string | string[] | undefined): number {
-  return Math.max(1, Number.parseInt(firstValue(value) ?? "1", 10) || 1);
-}
-
 // The list's address for these parameters. Empty ones are left out, and so is page 1.
 export function listHref(pathname: string, params: Record<string, string | number | undefined | null>): string {
   const query = new URLSearchParams();

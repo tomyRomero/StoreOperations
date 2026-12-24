@@ -26,8 +26,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Demo photos for the local seed: next to the app when it runs, never in a published build -->
-    <None Update="Data/SeedImages/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <!-- The sample store's photos, next to the app for seed and reset-demo -->
+    <None Update="Data/SeedImages/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

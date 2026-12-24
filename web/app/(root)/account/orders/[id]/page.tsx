@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { OrderDetails } from "@/components/account/OrderDetails";
-import { ErrorState } from "@/components/shared/ErrorState";
-import { RetryButton } from "@/components/shared/RetryButton";
+import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { getOrder } from "@/lib/data/account";
 import { getStoreSettings } from "@/lib/data/catalog";
 
@@ -18,18 +15,11 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function OrderPage(props: Props) {
   const { id } = await props.params;
   const [order, settings] = await Promise.all([getOrder(id), getStoreSettings()]);
-  if (!settings) {
-    return <ErrorState title="We couldn't load this order" action={<RetryButton />} />;
-  }
   if (!order) notFound();
 
   return (
-    <div className="grid gap-5">
-      <Link href="/account/orders" className="inline-flex items-center gap-1.5 justify-self-start text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden />
-        Your orders
-      </Link>
-
+    <div className="grid gap-3">
+      <Breadcrumbs items={[{ label: "Your orders", href: "/account/orders" }]} />
       <OrderDetails order={order} timeZone={settings.timeZoneId} />
     </div>
   );

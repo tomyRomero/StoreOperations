@@ -21,6 +21,11 @@ public sealed class AdminOrdersController(AdminOrderService orders) : AdminContr
         CancellationToken ct = default) =>
         await orders.ListAsync(new AdminOrderQuery(search, status, customerId, sort, page, pageSize), ct);
 
+    [HttpGet("counts")]
+    public async Task<IReadOnlyList<StatusCount>> Counts(
+        [FromQuery, StringLength(100)] string? search, [FromQuery] int? customerId, CancellationToken ct) =>
+        await orders.CountAsync(search, customerId, ct);
+
     [HttpGet("{orderNumber}")]
     [ProducesResponseType<AdminOrderResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

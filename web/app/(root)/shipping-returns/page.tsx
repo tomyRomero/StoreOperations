@@ -1,29 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ContentPage, ContentSection } from "@/components/content/ContentPage";
-import { ErrorState } from "@/components/shared/ErrorState";
-import { RetryButton } from "@/components/shared/RetryButton";
 import { getStoreSettings } from "@/lib/data/catalog";
-import { formatMoney, formatMoneyBrief } from "@/lib/money";
-import { returnsSummary, shippingSummary } from "@/lib/format";
+import { formatMoneyBrief } from "@/lib/money";
+import { plural, returnsSummary, shippingSummary } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "Shipping and returns",
   description: "What shipping costs, where we ship, and how returns work.",
+  alternates: { canonical: "/shipping-returns" },
 };
 
 // Every rule on this page comes from Store settings, so it always matches what checkout charges
 // and what the store accepts back
 export default async function ShippingReturnsPage() {
   const settings = await getStoreSettings();
-  if (!settings) {
-    return (
-      <div className="container py-16">
-        <ErrorState title="We couldn't load our shipping rules" action={<RetryButton />} />
-      </div>
-    );
-  }
-
   const { shippingFlatRateCents: flatRate, freeShippingThresholdCents: freeOver, returnPolicy, returnWindowDays: days, supportEmail } = settings;
   const contact = supportEmail ? (
     <>
@@ -40,19 +31,19 @@ export default async function ShippingReturnsPage() {
     ...(flatRate > 0 && freeOver !== null ? [{ big: formatMoneyBrief(freeOver), small: "and up ships free" }] : []),
     returnPolicy === "no_returns"
       ? { big: "Final", small: "all sales are final" }
-      : { big: days ? `${days} days` : returnPolicy === "refunds" ? "Refunds" : "Exchanges", small: returnPolicy === "refunds" ? "to send it back for a refund" : "to exchange it" },
+      : { big: days ? plural(days, "day") : returnPolicy === "refunds" ? "Refunds" : "Exchanges", small: returnPolicy === "refunds" ? "to send it back for a refund" : "to exchange it" },
   ];
 
   return (
-    <ContentPage eyebrow="Help" title="Shipping and returns" lead={`${shippingSummary(settings)}. ${returnsSummary(settings)}.`} facts={facts}>
+    <ContentPage title="Shipping and returns" lead={`${shippingSummary(settings)}. ${returnsSummary(settings)}.`} facts={facts}>
       <ContentSection title="Shipping">
         <ul>
           {flatRate === 0 ? (
             <li>Shipping is free on every order.</li>
           ) : (
             <li>
-              Shipping is a flat {formatMoney(flatRate)} per order, however much you buy
-              {freeOver !== null && <>, and free once your order reaches {formatMoney(freeOver)}</>}.
+              Shipping is a flat {formatMoneyBrief(flatRate)} per order, however much you buy
+              {freeOver !== null && <>, and free once your order reaches {formatMoneyBrief(freeOver)}</>}.
             </li>
           )}
           <li>We ship to addresses in the United States.</li>
@@ -77,7 +68,7 @@ export default async function ShippingReturnsPage() {
           <>
             <p>
               {returnPolicy === "refunds" ? "You can return unused items for a refund" : "You can exchange unused items for something else"}
-              {days ? ` within ${days} days of delivery` : ""}.
+              {days ? ` within ${plural(days, "day")} of delivery` : ""}.
             </p>
             <ul>
               <li>To start, {contact} with your order number. It&apos;s in your confirmation email and under Your orders.</li>

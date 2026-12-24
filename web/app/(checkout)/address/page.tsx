@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ChooseAddress } from "@/components/checkout/ChooseAddress";
 import { GuestDetails } from "@/components/checkout/GuestDetails";
-import { ErrorState } from "@/components/shared/ErrorState";
-import { RetryButton } from "@/components/shared/RetryButton";
 import { getAddresses } from "@/lib/data/account";
 import { getStoreSettings } from "@/lib/data/catalog";
 import { getCurrentUser } from "@/lib/session";
@@ -18,10 +16,12 @@ const Page = async (props: { searchParams: Promise<{ address?: string }> }) => {
   const [user, settings] = await Promise.all([getCurrentUser(), getStoreSettings()]);
 
   if (!user) {
-    if (settings && !settings.guestCheckout) redirect(signInPath("/address"));
+    if (!settings.guestCheckout) redirect(signInPath("/address"));
+    // Nobody types their own details into the demo
+    if (settings.demo) redirect("/checkout");
     return (
-      <div className="container max-w-[1240px] pb-20 pt-10 lg:pt-14">
-        {settings ? <GuestDetails shipping={settings} /> : <ErrorState title="We couldn't load checkout" action={<RetryButton />} />}
+      <div className="container pb-15 pt-5 lg:pb-24 lg:pt-9">
+        <GuestDetails shipping={settings} />
       </div>
     );
   }
@@ -31,12 +31,8 @@ const Page = async (props: { searchParams: Promise<{ address?: string }> }) => {
 
   const addresses = await getAddresses();
   return (
-    <div className="container max-w-[1240px] pb-20 pt-10 lg:pt-14">
-      {addresses === null ? (
-        <ErrorState title="We couldn't load your addresses" action={<RetryButton />} />
-      ) : (
-        <ChooseAddress addresses={addresses} selectedId={Number(searchParams.address) || undefined} shipping={settings} />
-      )}
+    <div className="container pb-15 pt-5 lg:pb-24 lg:pt-9">
+      <ChooseAddress addresses={addresses} selectedId={Number(searchParams.address) || undefined} shipping={settings} />
     </div>
   );
 };

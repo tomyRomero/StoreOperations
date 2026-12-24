@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
-import * as z from "zod";
+import * as z from "@/lib/validation/zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "../ui/form";
 import { Input } from "../ui/input";
@@ -15,10 +15,11 @@ import { problemMessage } from "@/lib/api/problems";
 import { safeReturnPath } from "@/lib/sign-in-path";
 import { FormAlert } from "./FormAlert";
 import { PasswordInput } from "./PasswordInput";
+import { email } from "@/lib/validation/email";
 
 const FormSchema = z.object({
-  email: z.string().trim().min(1, "Enter your email").email("Enter an email address"),
-  password: z.string().min(1, "Enter your password"),
+  email,
+  password: z.string().min(1, "Enter your password").max(128, "Use at most 128 characters"),
 });
 
 export function SignInForm({ storeName }: { storeName: string }) {
@@ -45,7 +46,7 @@ export function SignInForm({ storeName }: { storeName: string }) {
       return;
     }
 
-    toast({ variant: "success", title: "Welcome back!" });
+    toast({ variant: "success", title: "Welcome back" });
     router.replace(safeReturnPath(callbackUrl));
     router.refresh();
   };
@@ -54,7 +55,7 @@ export function SignInForm({ storeName }: { storeName: string }) {
     <div className="grid gap-6">
       {refusal && <FormAlert>{refusal}</FormAlert>}
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="grid gap-5.5" noValidate>
           <FormField
             control={form.control}
             name="email"
@@ -75,7 +76,7 @@ export function SignInForm({ storeName }: { storeName: string }) {
               <FormItem>
                 <div className="flex items-baseline justify-between gap-3">
                   <FormLabel>Password</FormLabel>
-                  <Link href="/forgot-password" className="text-[13px] font-medium text-accent underline-offset-4 hover:underline">
+                  <Link href="/forgot-password" className="-my-1 py-1 text-[15px] underline underline-offset-3">
                     Forgot password?
                   </Link>
                 </div>
@@ -86,22 +87,22 @@ export function SignInForm({ storeName }: { storeName: string }) {
               </FormItem>
             )}
           />
-          <Button type="submit" size="pill" className="mt-1 w-full shadow-glow" loading={form.formState.isSubmitting}>
+          <Button type="submit" size="pill" className="mt-1 w-full" loading={form.formState.isSubmitting}>
             Sign in
           </Button>
         </form>
       </Form>
-      <div className="grid gap-4 border-t border-foreground/8 pt-5 text-center">
-        <p className="text-[15px] text-muted-foreground">
+      <div className="grid gap-2 text-[15px] text-muted-foreground">
+        <p>
           New to {storeName}?{" "}
-          <Link href={callbackUrl ? `/sign-up?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/sign-up"} className="font-semibold text-foreground underline-offset-4 hover:underline">
+          <Link href={callbackUrl ? `/sign-up?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/sign-up"} className="py-1 font-medium text-foreground underline underline-offset-3">
             Create an account
           </Link>
         </p>
         {/* The bag merges into the account on signing in (CartProvider), so nothing in it is lost */}
-        <p className="text-[13px] text-faint">
+        <p>
           Or{" "}
-          <Link href="/products" className="text-ink-2 underline underline-offset-3 hover:text-foreground">
+          <Link href="/products" className="py-1 font-medium text-foreground underline underline-offset-3">
             keep browsing
           </Link>
           , your bag stays put.

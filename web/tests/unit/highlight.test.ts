@@ -3,16 +3,16 @@ import { matchParts } from "@/lib/highlight";
 
 describe("matchParts", () => {
   it("splits around the match, keeping the text's own capitals", () => {
-    expect(matchParts("Fine Brush", "brush")).toEqual(["Fine ", "Brush", ""]);
-    expect(matchParts("Brush Set", " BRU ")).toEqual(["", "Bru", "sh Set"]);
+    expect(matchParts("Dipped mug", "mug")).toEqual(["Dipped ", "mug", ""]);
+    expect(matchParts("Lamp shade", " LAM ")).toEqual(["", "Lam", "p shade"]);
   });
 
   it("marks only the first place it appears", () => {
-    expect(matchParts("Paint Paint", "paint")).toEqual(["", "Paint", " Paint"]);
+    expect(matchParts("Mug and mug rack", "mug")).toEqual(["", "Mug", " and mug rack"]);
   });
 
   it("is null when there's nothing to mark", () => {
-    expect(matchParts("Canvas Sign", "oil")).toBeNull();
-    expect(matchParts("Canvas Sign", "  ")).toBeNull();
+    expect(matchParts("Table lamp", "oak")).toBeNull();
+    expect(matchParts("Table lamp", "  ")).toBeNull();
   });
 });

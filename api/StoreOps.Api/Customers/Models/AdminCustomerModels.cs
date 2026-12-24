@@ -29,8 +29,8 @@ public sealed record AdminCustomerSummaryResponse(
     bool IsDisabled,
     int OrderCount);
 
-// SpentCents adds up the orders that weren't cancelled or refunded. RecentOrders are the newest few;
-// the orders list filtered by customerId has the rest.
+// SpentCents adds up the orders that weren't cancelled or refunded, without what was given back in part.
+// RecentOrders are the newest few; the orders list filtered by customerId has the rest.
 public sealed record AdminCustomerResponse(
     int Id,
     string Username,

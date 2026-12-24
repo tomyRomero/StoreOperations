@@ -17,10 +17,11 @@ public class AdminSettingsTests(ApiFixture api) : IClassFixture<ApiFixture>, IAs
     {
         await using var db = api.CreateContext();
         await db.StoreSettings.ExecuteUpdateAsync(s => s
-            .SetProperty(x => x.StoreName, "Palettehub")
+            .SetProperty(x => x.StoreName, "Fernwood")
             .SetProperty(x => x.SupportEmail, (string?)null)
             .SetProperty(x => x.ShippingFlatRateCents, 1000)
             .SetProperty(x => x.FreeShippingThresholdCents, (int?)null)
+            .SetProperty(x => x.DispatchDays, (short?)null)
             .SetProperty(x => x.ReturnPolicy, ReturnPolicy.NoReturns)
             .SetProperty(x => x.ReturnWindowDays, (short?)null)
             .SetProperty(x => x.ReturnPolicyNote, (string?)null)
@@ -36,7 +37,7 @@ public class AdminSettingsTests(ApiFixture api) : IClassFixture<ApiFixture>, IAs
     {
         var store = await api.Factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/store", Ct);
 
-        Assert.Equal("Palettehub", store.GetProperty("storeName").GetString());
+        Assert.Equal("Fernwood", store.GetProperty("storeName").GetString());
         Assert.Equal(1000, store.GetProperty("shippingFlatRateCents").GetInt32());
         Assert.Equal("no_returns", store.GetProperty("returnPolicy").GetString());
         Assert.Equal(5, store.GetProperty("lowStockThreshold").GetInt32());
@@ -56,18 +57,20 @@ public class AdminSettingsTests(ApiFixture api) : IClassFixture<ApiFixture>, IAs
         {
             s["shippingFlatRateCents"] = 800;
             s["freeShippingThresholdCents"] = 5000;
+            s["dispatchDays"] = 0;
             s["returnPolicy"] = "refunds";
             s["returnWindowDays"] = 30;
-            s["supportEmail"] = " help@palettehub.test ";
+            s["supportEmail"] = " help@fernwood.test ";
             s["timeZoneId"] = "America/Chicago";
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var store = await api.Factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/store", Ct);
         Assert.Equal(5000, store.GetProperty("freeShippingThresholdCents").GetInt32());
+        Assert.Equal(0, store.GetProperty("dispatchDays").GetInt32());
         Assert.Equal("refunds", store.GetProperty("returnPolicy").GetString());
         Assert.Equal(30, store.GetProperty("returnWindowDays").GetInt32());
-        Assert.Equal("help@palettehub.test", store.GetProperty("supportEmail").GetString());
+        Assert.Equal("help@fernwood.test", store.GetProperty("supportEmail").GetString());
         Assert.Equal("America/Chicago", store.GetProperty("timeZoneId").GetString());
         Assert.Equal(800, await ShippingQuotedForAsync(priceCents: 1000));
 
@@ -111,6 +114,7 @@ public class AdminSettingsTests(ApiFixture api) : IClassFixture<ApiFixture>, IAs
     [InlineData("timeZoneId", "Mars/Olympus_Mons")]
     [InlineData("shippingFlatRateCents", -1)]
     [InlineData("freeShippingThresholdCents", 0)]
+    [InlineData("dispatchDays", 31)]
     [InlineData("supportEmail", "not-an-email")]
     public async Task Invalid_settings_are_refused_on_their_field(string field, object value)
     {
@@ -163,8 +167,8 @@ public class AdminSettingsTests(ApiFixture api) : IClassFixture<ApiFixture>, IAs
     private async Task<int> ShippingQuotedForAsync(int priceCents)
     {
         var customer = await api.CreateCustomerClientAsync();
-        var productId = await api.AddProductAsync(priceCents: priceCents);
-        await customer.PostAsJsonAsync("/api/cart/items", new { productId, quantity = 1 }, Ct);
+        var variantId = await api.AddVariantAsync(priceCents: priceCents);
+        await customer.PostAsJsonAsync("/api/cart/items", new { variantId, quantity = 1 }, Ct);
         var address = await customer.PostAsJsonAsync("/api/account/addresses", new
         {
             recipientName = "Test shopper",

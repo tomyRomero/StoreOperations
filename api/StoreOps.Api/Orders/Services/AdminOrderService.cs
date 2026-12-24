@@ -18,40 +18,36 @@ public static class AdminOrderErrors
     public static readonly ApiError EditConflict = new(StatusCodes.Status409Conflict, "EDIT_CONFLICT",
         "This order changed after you opened it. Reload to see the latest version, then make your change again.");
 
-    public static ApiError RefundNotConfirmed(int totalCents) => new(StatusCodes.Status400BadRequest, "REFUND_NOT_CONFIRMED",
-        $"This refunds {Money.Format(totalCents)} to the customer's card. Confirm the refund to continue.", Field: "confirmRefund");
+    public static ApiError RefundNotConfirmed(int refundCents) => new(StatusCodes.Status400BadRequest, "REFUND_NOT_CONFIRMED",
+        $"This refunds {Money.Format(refundCents)} to the customer's card. Confirm the refund to continue.", Field: "confirmRefund");
 
-    public static readonly ApiError RefundFailed = new(StatusCodes.Status502BadGateway, "REFUND_FAILED",
-        "Stripe couldn't complete the refund, so the order wasn't changed. Try again: a payment is never refunded twice.");
+    public static readonly ApiError PaymentUnknown = new(StatusCodes.Status409Conflict, "PAYMENT_UNKNOWN",
+        "Stripe has no payment for this order, so it can't be cancelled or refunded.");
 
-    public static readonly ApiError RefundedButNotSaved = new(StatusCodes.Status409Conflict, "REFUNDED_BUT_NOT_SAVED",
-        "The payment was refunded, but the order changed at the same moment, so its new status wasn't saved. " +
-        "Reload the order and make the change again; it won't be refunded twice.");
+    // Said of an open dispute and of a lost one
+    public static readonly ApiError PaymentDisputed = new(StatusCodes.Status409Conflict, "PAYMENT_DISPUTED",
+        "The customer's bank is handling this payment, so it can't be refunded here. Open it in Stripe.");
 }
 
 // Orders as the admin sees and moves them on. Every order was paid, so cancelling or refunding one
-// gives the money back through Stripe (in full) before the new status is saved.
+// gives the money back through Stripe, in full.
 public sealed class AdminOrderService(
     AppDbContext db,
     StoreEmails emails,
     IPayments payments,
+    OrderPayments orderPayments,
     IOptions<StripeOptions> stripe,
-    TimeProvider clock,
-    ILogger<AdminOrderService> logger)
+    TimeProvider clock)
 {
-    // Newest first. Search matches the order number, its email, the customer's username, or the recipient.
+    // How many of an order's lines the list shows a picture of
+    private const int PhotoCount = 3;
+
+    // Newest first
     public async Task<Paged<AdminOrderSummaryResponse>> ListAsync(AdminOrderQuery query, CancellationToken ct)
     {
-        var orders = db.Orders.AsQueryable();
+        var orders = Found(query.Search, query.CustomerId);
         if (query.Status is { } status)
             orders = orders.Where(o => o.Status == status);
-        if (query.CustomerId is { } customerId)
-            orders = orders.Where(o => o.UserId == customerId);
-        if (query.Search?.Trim() is { Length: > 0 } search)
-            orders = orders.Where(o => o.OrderNumber == search.ToUpper()
-                || o.Email.Contains(search)
-                || (o.User != null && o.User.UserName!.Contains(search))
-                || o.ShipTo.RecipientName.Contains(search));
 
         var totalCount = await orders.CountAsync(ct);
         // The id breaks ties, so an order never shows up on two pages
@@ -65,13 +61,53 @@ public sealed class AdminOrderService(
         var items = await sorted
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
-            .Select(o => new AdminOrderSummaryResponse(
-                o.OrderNumber, o.Status, Order.NextStatuses(o.Status), o.PlacedAtUtc,
-                o.User != null ? o.User.UserName! : o.ShipTo.RecipientName, o.Email, o.UserId == null,
-                o.Lines.Sum(l => l.Quantity), o.TotalCents))
+            .Select(o => new
+            {
+                o.OrderNumber,
+                o.Status,
+                o.PlacedAtUtc,
+                o.ShipTo.RecipientName,
+                ItemCount = o.Lines.Sum(l => l.Quantity),
+                LineCount = o.Lines.Count,
+                Photos = o.Lines.OrderBy(l => l.VariantId).Take(PhotoCount).Select(l => new
+                {
+                    l.ImageKey,
+                    IsCutOut = l.Variant.Product.Photos.Any(f => f.ImageKey == l.ImageKey && f.IsCutOut),
+                }).ToList(),
+                o.TotalCents,
+                o.RefundedCents,
+                o.DisputedCents,
+                o.RowVersion,
+            })
             .ToListAsync(ct);
 
-        return new Paged<AdminOrderSummaryResponse>(items, query.Page, query.PageSize, totalCount);
+        return new Paged<AdminOrderSummaryResponse>(
+            items.Select(o => new AdminOrderSummaryResponse(
+                o.OrderNumber, o.Status, Order.NextStatuses(o.Status), o.PlacedAtUtc, o.RecipientName, o.ItemCount, o.LineCount,
+                o.Photos.Select(p => new OrderPhotoResponse(ImageKeys.UrlFor(p.ImageKey), p.IsCutOut)).ToList(),
+                o.TotalCents, o.RefundedCents, o.DisputedCents, o.RowVersion)).ToList(),
+            query.Page, query.PageSize, totalCount);
+    }
+
+    // How many orders each status has, for the same search and customer. A status without any is left out.
+    public async Task<IReadOnlyList<StatusCount>> CountAsync(string? search, int? customerId, CancellationToken ct) =>
+        await Found(search, customerId)
+            .GroupBy(o => o.Status)
+            .Select(g => new StatusCount(g.Key, g.Count()))
+            .ToListAsync(ct);
+
+    // Search matches the order number, its email, the customer's username, or the recipient
+    private IQueryable<Order> Found(string? search, int? customerId)
+    {
+        var orders = db.Orders.AsQueryable();
+        if (customerId is { } id)
+            orders = orders.Where(o => o.UserId == id);
+        if (search?.Trim() is { Length: > 0 } text)
+            orders = orders.Where(o => o.OrderNumber == text.ToUpper()
+                || o.Email.Contains(text)
+                || (o.User != null && o.User.UserName!.Contains(text))
+                || o.ShipTo.RecipientName.Contains(text));
+        return orders;
     }
 
     public async Task<AdminOrderResponse?> GetAsync(string orderNumber, CancellationToken ct)
@@ -79,7 +115,7 @@ public sealed class AdminOrderService(
         var order = await db.Orders
             .AsNoTracking()
             .Include(o => o.User)
-            .Include(o => o.Lines)
+            .Include(o => o.Lines).ThenInclude(l => l.Variant.Product.Photos)
             .Include(o => o.StatusHistory).ThenInclude(s => s.ChangedBy)
             .AsSplitQuery()
             .SingleOrDefaultAsync(o => o.OrderNumber == orderNumber, ct);
@@ -87,81 +123,56 @@ public sealed class AdminOrderService(
         return order is null ? null : ToResponse(order);
     }
 
-    // Records the shipping details and, if it changed, the new status. Cancelling or refunding refunds
-    // the payment first, and an order that never shipped gets its stock back. The customer is emailed if
-    // the admin chose to (or, when they didn't say, if the store's default says so).
+    // Records the shipping details and, if it changed, the new status. An order cancelled or refunded before
+    // it shipped gets its stock back, and its refund is asked for once the change is saved. The customer is
+    // emailed if the admin chose to (or, when they didn't say, if the store's default says so).
     public async Task<(AdminOrderResponse? Order, ApiError? Error)> UpdateAsync(
         string orderNumber, UpdateOrderRequest request, int adminId, CancellationToken ct)
     {
-        var (refundedCents, refundError) = await RefundIfNeededAsync(orderNumber, request, ct);
-        if (refundError is not null)
-            return (null, refundError);
+        if (request.Status is OrderStatus.Cancelled or OrderStatus.Refunded && await PaymentIsUnknownAsync(orderNumber, request.Status, ct))
+            return (null, AdminOrderErrors.PaymentUnknown);
 
-        ApiError? error;
         try
         {
             // One transaction: the order, its timeline, returned stock, the activity entry and the email
-            error = await db.InTransactionAsync(() => ApplyAsync(orderNumber, request, adminId, refundedCents, ct), ct);
+            if (await db.InTransactionAsync(() => ApplyAsync(orderNumber, request, adminId, ct), ct) is { } error)
+                return (null, error);
         }
         catch (DbUpdateConcurrencyException)
         {
-            error = AdminOrderErrors.EditConflict;
+            return (null, AdminOrderErrors.EditConflict);
         }
 
-        // Money went back but the order changed at the same moment: say so, rather than "nothing happened"
-        if (error is not null && refundedCents is not null)
-            return (null, AdminOrderErrors.RefundedButNotSaved);
-        return error is not null ? (null, error) : (await GetAsync(orderNumber, ct), null);
+        // Closing the page doesn't cut the refund short
+        await orderPayments.FinishAsync(orderNumber, CancellationToken.None);
+        return (await GetAsync(orderNumber, ct), null);
     }
 
-    // For a change to Cancelled or Refunded: the same checks the save makes (so money never moves for a
-    // change that will be refused), the admin's confirmation, then the refund and the tax reversal.
-    // Both Stripe calls are safe to repeat, so a retry after a failure never refunds twice.
-    // Returns the amount refunded, or null when this change moves no money.
-    private async Task<(int? RefundedCents, ApiError? Error)> RefundIfNeededAsync(
-        string orderNumber, UpdateOrderRequest request, CancellationToken ct)
+    // A payment Stripe has never had (the demo orders') could never be refunded. Stripe being down is no
+    // reason to refuse: the refund goes out once it's back.
+    private async Task<bool> PaymentIsUnknownAsync(string orderNumber, OrderStatus newStatus, CancellationToken ct)
     {
-        if (request.Status is not (OrderStatus.Cancelled or OrderStatus.Refunded))
-            return (null, null);
-
-        var order = await db.Orders
-            .AsNoTracking()
-            .Where(o => o.OrderNumber == orderNumber)
-            .Select(o => new { o.Status, o.RowVersion, o.TotalCents, o.StripePaymentIntentId, o.StripeTaxTransactionId })
+        var paymentIntentId = await db.Orders
+            .Where(o => o.OrderNumber == orderNumber && o.Status != newStatus)
+            .Select(o => o.StripePaymentIntentId)
             .SingleOrDefaultAsync(ct);
-        if (order is null)
-            return (null, ApiError.NotFound);
-        if (order.Status == request.Status)
-            return (null, null);
-        if (!order.RowVersion.AsSpan().SequenceEqual(request.RowVersion))
-            return (null, AdminOrderErrors.EditConflict);
-        if (!Order.NextStatuses(order.Status).Contains(request.Status))
-            return (null, AdminOrderErrors.NotAllowed(order.Status, request.Status));
-        if (!request.ConfirmRefund)
-            return (null, AdminOrderErrors.RefundNotConfirmed(order.TotalCents));
-        if (!stripe.Value.IsConfigured)
-            return (null, PaymentErrors.NotConfigured);
+        if (paymentIntentId is null || !stripe.Value.IsConfigured)
+            return false;
 
         try
         {
-            await payments.RefundAsync(order.StripePaymentIntentId, ct);
-            if (order.StripeTaxTransactionId is { } taxTransactionId)
-                await payments.ReverseTaxAsync(taxTransactionId, orderNumber, ct);
+            return await payments.GetPaymentIntentAsync(paymentIntentId, ct) is null;
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (Exception error) when (error.IsPaymentFailure(ct))
         {
-            logger.LogError(error, "Refunding order {OrderNumber} failed", orderNumber);
-            return (null, AdminOrderErrors.RefundFailed);
+            return false;
         }
-
-        logger.LogInformation("Refunded order {OrderNumber} in full", orderNumber);
-        return (order.TotalCents, null);
     }
 
     // The same status change for many orders, each checked and saved on its own with its shipping
     // details as they are. An order already in that status counts as done.
     public async Task<BulkResult<string>> BulkChangeStatusAsync(BulkOrderStatusRequest request, int adminId, CancellationToken ct) =>
-        await Bulk.RunAsync(db, request.OrderNumbers, async orderNumber =>
+        await Bulk.RunAsync(db, request.Orders.Select(o => o.OrderNumber), async orderNumber =>
         {
             if (await GetAsync(orderNumber, ct) is not { } current)
                 return ApiError.NotFound;
@@ -176,13 +187,13 @@ public sealed class AdminOrderService(
                 EstimatedDeliveryDate = current.EstimatedDeliveryDate,
                 EmailCustomer = request.EmailCustomer,
                 ConfirmRefund = request.ConfirmRefund,
-                RowVersion = current.RowVersion,
+                RowVersion = request.Orders.First(o => o.OrderNumber == orderNumber).RowVersion,
             }, adminId, ct);
             return error;
         });
 
     private async Task<ApiError?> ApplyAsync(
-        string orderNumber, UpdateOrderRequest request, int adminId, int? refundedCents, CancellationToken ct)
+        string orderNumber, UpdateOrderRequest request, int adminId, CancellationToken ct)
     {
         var order = await db.Orders
             .Include(o => o.User)
@@ -204,6 +215,14 @@ public sealed class AdminOrderService(
         if (statusChanges && !order.CanChangeTo(request.Status))
             return AdminOrderErrors.NotAllowed(from, request.Status);
 
+        var refunds = statusChanges && request.Status is OrderStatus.Cancelled or OrderStatus.Refunded;
+        if (refunds && order is { DisputedCents: > 0, UnrefundedCents: > 0 })
+            return AdminOrderErrors.PaymentDisputed;
+        if (refunds && !request.ConfirmRefund)
+            return AdminOrderErrors.RefundNotConfirmed(order.UnrefundedCents);
+        if (refunds && !stripe.Value.IsConfigured)
+            return PaymentErrors.NotConfigured;
+
         order.Carrier = request.Carrier;
         order.TrackingNumber = string.IsNullOrWhiteSpace(request.TrackingNumber) ? null : request.TrackingNumber.Trim();
         order.EstimatedDeliveryDate = request.EstimatedDeliveryDate;
@@ -213,9 +232,10 @@ public sealed class AdminOrderService(
         {
             var now = clock.GetUtcNow().UtcDateTime;
             order.ChangeStatus(request.Status, now, adminId, note);
+            order.StripePending |= refunds;
 
             db.ActivityLog.Add(Activity.Entry(ActivityAction.OrderStatusChanged, ActivityEntity.Order, order.Id, adminId,
-                new { order.OrderNumber, from, to = request.Status, refundedCents }, clock));
+                new { order.OrderNumber, from, to = request.Status, refundedCents = refunds ? order.UnrefundedCents : (int?)null }, clock));
 
             var emailCustomer = request.EmailCustomer
                 ?? await db.StoreSettings.Select(s => s.EmailCustomerOnStatusUpdateByDefault).SingleAsync(ct);
@@ -227,13 +247,13 @@ public sealed class AdminOrderService(
         await db.SaveChangesAsync(ct);
 
         // It never left the shop, so its stock can be sold again. Added in the database, like the
-        // webhook takes it, so a sale of the same product at the same moment isn't lost.
-        if (statusChanges && from == OrderStatus.Pending && request.Status is OrderStatus.Cancelled or OrderStatus.Refunded)
+        // webhook takes it, so a sale of the same variant at the same moment isn't lost.
+        if (refunds && from == OrderStatus.Pending)
         {
             foreach (var line in order.Lines)
-                await db.Products
-                    .Where(p => p.Id == line.ProductId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, p => p.Stock + line.Quantity), ct);
+                await db.ProductVariants
+                    .Where(v => v.Id == line.VariantId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock + line.Quantity), ct);
         }
 
         return null;
@@ -245,16 +265,19 @@ public sealed class AdminOrderService(
         Order.NextStatuses(order.Status),
         order.PlacedAtUtc,
         order.UserId,
-        order.User?.UserName ?? order.ShipTo.RecipientName,
+        order.User?.UserName,
         order.Email,
         order.Lines
-            .OrderBy(l => l.ProductId)
-            .Select(l => new OrderLineResponse(l.ProductId, l.ProductName, l.UnitPriceCents, l.Quantity, l.LineTotalCents, ImageKeys.UrlFor(l.ImageKey)))
+            .OrderBy(l => l.VariantId)
+            .Select(OrderLineResponse.From)
             .ToList(),
         order.SubtotalCents,
         order.ShippingCents,
         order.TaxCents,
         order.TotalCents,
+        order.RefundedCents,
+        order.StripePending && order.Status is OrderStatus.Cancelled or OrderStatus.Refunded && order.UnrefundedCents > 0,
+        order.DisputedCents,
         order.ShipTo,
         order.Carrier,
         order.TrackingNumber,

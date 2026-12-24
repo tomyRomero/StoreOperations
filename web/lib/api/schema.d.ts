@@ -210,6 +210,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/orders/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    search?: string;
+                    customerId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StatusCount"][];
+                        "application/json": components["schemas"]["StatusCount"][];
+                        "text/json": components["schemas"]["StatusCount"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/orders/{orderNumber}": {
         parameters: {
             query?: never;
@@ -1429,9 +1469,9 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CategoryRequest"];
-                    "text/json": components["schemas"]["CategoryRequest"];
-                    "application/*+json": components["schemas"]["CategoryRequest"];
+                    "application/json": components["schemas"]["UpdateCategoryRequest"];
+                    "text/json": components["schemas"]["UpdateCategoryRequest"];
+                    "application/*+json": components["schemas"]["UpdateCategoryRequest"];
                 };
             };
             responses: {
@@ -1505,9 +1545,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["PagedOfAdminProductResponse"];
-                        "application/json": components["schemas"]["PagedOfAdminProductResponse"];
-                        "text/json": components["schemas"]["PagedOfAdminProductResponse"];
+                        "text/plain": components["schemas"]["PagedOfAdminProductSummaryResponse"];
+                        "application/json": components["schemas"]["PagedOfAdminProductSummaryResponse"];
+                        "text/json": components["schemas"]["PagedOfAdminProductSummaryResponse"];
                     };
                 };
             };
@@ -1541,6 +1581,48 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/products/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    search?: string;
+                    categoryId?: number;
+                    stock?: components["schemas"]["StockLevel"];
+                    onDeal?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProductCountsResponse"];
+                        "application/json": components["schemas"]["ProductCountsResponse"];
+                        "text/json": components["schemas"]["ProductCountsResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1621,74 +1703,6 @@ export interface paths {
         };
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/products/{id}/deal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["DealRequest"];
-                    "text/json": components["schemas"]["DealRequest"];
-                    "application/*+json": components["schemas"]["DealRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["AdminProductResponse"];
-                        "application/json": components["schemas"]["AdminProductResponse"];
-                        "text/json": components["schemas"]["AdminProductResponse"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["AdminProductResponse"];
-                        "application/json": components["schemas"]["AdminProductResponse"];
-                        "text/json": components["schemas"]["AdminProductResponse"];
-                    };
-                };
-            };
-        };
         options?: never;
         head?: never;
         patch?: never;
@@ -1863,6 +1877,8 @@ export interface paths {
             parameters: {
                 query?: {
                     categoryId?: number[];
+                    option?: string[];
+                    fact?: string[];
                     search?: string;
                     onDeal?: boolean;
                     inStock?: boolean;
@@ -1899,6 +1915,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/products/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    categoryId?: number[];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProductFiltersResponse"];
+                        "application/json": components["schemas"]["ProductFiltersResponse"];
+                        "text/json": components["schemas"]["ProductFiltersResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/products/{id}": {
         parameters: {
             query?: never;
@@ -1923,9 +1978,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["ProductResponse"];
-                        "application/json": components["schemas"]["ProductResponse"];
-                        "text/json": components["schemas"]["ProductResponse"];
+                        "text/plain": components["schemas"]["ProductDetailResponse"];
+                        "application/json": components["schemas"]["ProductDetailResponse"];
+                        "text/json": components["schemas"]["ProductDetailResponse"];
                     };
                 };
                 /** @description Not Found */
@@ -2081,7 +2136,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/cart/items/{productId}": {
+    "/api/cart/items/{variantId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2094,7 +2149,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    productId: number;
+                    variantId: number;
                 };
                 cookie?: never;
             };
@@ -2125,7 +2180,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    productId: number;
+                    variantId: number;
                 };
                 cookie?: never;
             };
@@ -2829,7 +2884,7 @@ export interface components {
         };
         AddToCartRequest: {
             /** Format: int32 */
-            productId: number;
+            variantId: number;
             /** Format: int32 */
             quantity?: number;
         };
@@ -2837,11 +2892,15 @@ export interface components {
             /** Format: int32 */
             id: number;
             name: string;
+            line: null | string;
             imageKey: string;
             imageUrl: string;
+            facts: string[];
             /** Format: int32 */
             productCount: number;
             canDelete: boolean;
+            /** Format: byte */
+            rowVersion: string;
         };
         AdminCustomerResponse: {
             /** Format: int32 */
@@ -2881,7 +2940,7 @@ export interface components {
             placedAtUtc: string;
             /** Format: int32 */
             customerId: null | number;
-            customerName: string;
+            username: null | string;
             customerEmail: string;
             lines: components["schemas"]["OrderLineResponse"][];
             /** Format: int32 */
@@ -2892,6 +2951,11 @@ export interface components {
             taxCents: number;
             /** Format: int32 */
             totalCents: number;
+            /** Format: int32 */
+            refundedCents: number;
+            refundPending: boolean;
+            /** Format: int32 */
+            disputedCents: number;
             shipTo: components["schemas"]["PostalAddress"];
             carrier: null | components["schemas"]["Carrier"];
             trackingNumber: null | string;
@@ -2919,41 +2983,94 @@ export interface components {
             /** Format: date-time */
             placedAtUtc: string;
             customerName: string;
-            customerEmail: string;
-            isGuest: boolean;
             /** Format: int32 */
             itemCount: number;
             /** Format: int32 */
+            lineCount: number;
+            photos: components["schemas"]["OrderPhotoResponse"][];
+            /** Format: int32 */
             totalCents: number;
+            /** Format: int32 */
+            refundedCents: number;
+            /** Format: int32 */
+            disputedCents: number;
+            /** Format: byte */
+            rowVersion: string;
+        };
+        AdminPhotoResponse: {
+            imageKey: string;
+            imageUrl: string;
+            altText: null | string;
+            light: null | string;
+            isCutOut: boolean;
         };
         AdminProductResponse: {
             /** Format: int32 */
             id: number;
             name: string;
+            summary: null | string;
             description: string;
             /** Format: int32 */
             categoryId: number;
             categoryName: string;
-            /** Format: int32 */
-            priceCents: number;
-            /** Format: int32 */
-            compareAtPriceCents: null | number;
             dealDescription: null | string;
+            options: components["schemas"]["ProductOptionResponse"][];
+            variants: components["schemas"]["AdminVariantResponse"][];
+            photos: components["schemas"]["AdminPhotoResponse"][];
+            facts: components["schemas"]["ProductFactResponse"][];
             /** Format: int32 */
-            stock: number;
-            imageKey: string;
-            imageUrl: string;
-            /** Format: date-time */
-            createdAtUtc: string;
-            /** Format: date-time */
-            updatedAtUtc: string;
+            soldIn30Days: number;
             /** Format: date-time */
             archivedAtUtc: null | string;
             /** Format: byte */
             rowVersion: string;
         };
         /** @enum {unknown} */
-        AdminProductSort: "name" | "name_desc" | "price" | "price_desc" | "stock" | "stock_desc" | "created" | "created_desc";
+        AdminProductSort: "name" | "name_desc" | "price" | "price_desc" | "stock" | "stock_desc" | "sold" | "sold_desc";
+        AdminProductSummaryResponse: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            /** Format: int32 */
+            categoryId: number;
+            categoryName: string;
+            /** Format: int32 */
+            priceCents: number;
+            /** Format: int32 */
+            maxPriceCents: number;
+            /** Format: int32 */
+            compareAtPriceCents: null | number;
+            onDeal: boolean;
+            /** Format: int32 */
+            stock: number;
+            /** Format: int32 */
+            variantCount: number;
+            /** Format: int32 */
+            lowVariantCount: number;
+            /** Format: int32 */
+            soldOutVariantCount: number;
+            /** Format: int32 */
+            soldIn30Days: number;
+            imageUrl: string;
+            isCutOut: boolean;
+            /** Format: date-time */
+            archivedAtUtc: null | string;
+        };
+        AdminVariantResponse: {
+            /** Format: int32 */
+            id: number;
+            values: string[];
+            code: null | string;
+            /** Format: int32 */
+            priceCents: number;
+            /** Format: int32 */
+            compareAtPriceCents: null | number;
+            /** Format: int32 */
+            stock: number;
+            imageKey: null | string;
+            /** Format: byte */
+            rowVersion: string;
+        };
         BulkFailureOfint: {
             /** Format: int32 */
             id: number;
@@ -2966,7 +3083,7 @@ export interface components {
             message: string;
         };
         BulkOrderStatusRequest: {
-            orderNumbers: string[];
+            orders: components["schemas"]["OpenedOrder"][];
             status: components["schemas"]["OrderStatus"];
             emailCustomer?: null | boolean;
             confirmRefund?: boolean;
@@ -2985,19 +3102,24 @@ export interface components {
         CartLineIssue: "unavailable" | "out_of_stock" | "not_enough_stock" | null;
         CartLineRequest: {
             /** Format: int32 */
-            productId: number;
+            variantId: number;
             /** Format: int32 */
             quantity: number;
         };
         CartLineResponse: {
             /** Format: int32 */
+            variantId: number;
+            /** Format: int32 */
             productId: number;
             name: string;
+            variantName: string;
             /** Format: int32 */
             priceCents: number;
             /** Format: int32 */
             compareAtPriceCents: null | number;
             imageUrl: string;
+            light: null | string;
+            isCutOut: boolean;
             /** Format: int32 */
             quantity: number;
             /** Format: int32 */
@@ -3019,13 +3141,20 @@ export interface components {
         };
         CategoryRequest: {
             name: string;
+            line?: null | string;
             imageKey: string;
+            facts: string[];
         };
         CategoryResponse: {
             /** Format: int32 */
             id: number;
             name: string;
+            line: null | string;
             imageUrl: string;
+            /** Format: int32 */
+            productCount: number;
+            /** Format: int32 */
+            fromPriceCents: null | number;
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -3033,8 +3162,11 @@ export interface components {
         };
         CheckoutLineResponse: {
             /** Format: int32 */
+            variantId: number;
+            /** Format: int32 */
             productId: number;
             name: string;
+            variantName: string;
             /** Format: int32 */
             unitPriceCents: number;
             /** Format: int32 */
@@ -3042,6 +3174,8 @@ export interface components {
             /** Format: int32 */
             lineTotalCents: number;
             imageUrl: string;
+            light: null | string;
+            isCutOut: boolean;
         };
         CheckoutResponse: {
             /** Format: int32 */
@@ -3062,6 +3196,7 @@ export interface components {
             result: components["schemas"]["PaymentResult"];
             orderNumber: null | string;
             orderToken: null | string;
+            variantIds: number[];
         };
         Comparison: {
             /** Format: int32 */
@@ -3089,16 +3224,14 @@ export interface components {
             revenueCents: number;
             /** Format: int32 */
             orders: number;
+            /** Format: int32 */
+            previousRevenueCents: number;
         };
         DashboardKpis: {
             revenueCents: components["schemas"]["Comparison"];
             orders: components["schemas"]["Comparison"];
             averageOrderCents: components["schemas"]["Comparison"];
             newCustomers: components["schemas"]["Comparison"];
-            /** Format: int32 */
-            toShip: number;
-            /** Format: int32 */
-            lowStock: number;
         };
         DashboardResponse: {
             /** Format: date */
@@ -3108,14 +3241,24 @@ export interface components {
             timeZoneId: string;
             kpis: components["schemas"]["DashboardKpis"];
             revenueByDay: components["schemas"]["DailyRevenue"][];
-            ordersByStatus: components["schemas"]["StatusCount"][];
             topProducts: components["schemas"]["TopProduct"][];
-            lowStockProducts: components["schemas"]["LowStockProduct"][];
         };
-        DealRequest: {
+        DemoResponse: {
+            shopperEmail: string;
+            shopperAddress: components["schemas"]["PostalAddress"];
+        };
+        FactFilterResponse: {
+            name: string;
+            values: components["schemas"]["FactFilterValueResponse"][];
+        };
+        FactFilterValueResponse: {
+            name: string;
             /** Format: int32 */
-            dealPriceCents: number;
-            description?: null | string;
+            count: number;
+        };
+        FactRequest: {
+            name: string;
+            value: string;
         };
         FindOrderRequest: {
             email: string;
@@ -3135,20 +3278,13 @@ export interface components {
             order: components["schemas"]["OrderResponse"];
         };
         /** @enum {unknown} */
-        HomeSection: "categories" | "deals" | "new_in" | "newsletter";
+        HomeSection: "categories" | "deals" | "new_in" | "under_price" | "newsletter";
         /** Format: binary */
         IFormFile: string;
         JsonElement: unknown;
         LoginRequest: {
             email: string;
             password: string;
-        };
-        LowStockProduct: {
-            /** Format: int32 */
-            productId: number;
-            name: string;
-            /** Format: int32 */
-            stock: number;
         };
         NewAddressRequest: {
             isDefault?: boolean;
@@ -3168,10 +3304,36 @@ export interface components {
             subject: string;
             body: string;
         };
+        OpenedOrder: {
+            orderNumber: string;
+            /** Format: byte */
+            rowVersion: string;
+        };
+        OptionFilterResponse: {
+            name: string;
+            values: components["schemas"]["OptionFilterValueResponse"][];
+        };
+        OptionFilterValueResponse: {
+            name: string;
+            swatch: null | string;
+            /** Format: int32 */
+            count: number;
+        };
+        OptionRequest: {
+            name: string;
+            values: components["schemas"]["OptionValueRequest"][];
+        };
+        OptionValueRequest: {
+            name: string;
+            swatch?: null | string;
+        };
         OrderLineResponse: {
+            /** Format: int32 */
+            variantId: number;
             /** Format: int32 */
             productId: number;
             name: string;
+            variantName: string;
             /** Format: int32 */
             unitPriceCents: number;
             /** Format: int32 */
@@ -3179,6 +3341,12 @@ export interface components {
             /** Format: int32 */
             lineTotalCents: number;
             imageUrl: string;
+            light: null | string;
+            isCutOut: boolean;
+        };
+        OrderPhotoResponse: {
+            imageUrl: string;
+            isCutOut: boolean;
         };
         OrderResponse: {
             orderNumber: string;
@@ -3194,6 +3362,8 @@ export interface components {
             taxCents: number;
             /** Format: int32 */
             totalCents: number;
+            /** Format: int32 */
+            refundedCents: number;
             shipTo: components["schemas"]["PostalAddress"];
             carrier: null | components["schemas"]["Carrier"];
             trackingNumber: null | string;
@@ -3220,6 +3390,8 @@ export interface components {
             /** Format: int32 */
             totalCents: number;
             imageUrl: null | string;
+            light: null | string;
+            isCutOut: boolean;
         };
         PagedOfActivityEntryResponse: {
             items: components["schemas"]["ActivityEntryResponse"][];
@@ -3254,8 +3426,8 @@ export interface components {
             /** Format: int32 */
             totalPages: number;
         };
-        PagedOfAdminProductResponse: {
-            items: components["schemas"]["AdminProductResponse"][];
+        PagedOfAdminProductSummaryResponse: {
+            items: components["schemas"]["AdminProductSummaryResponse"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -3300,6 +3472,12 @@ export interface components {
         };
         /** @enum {unknown} */
         PaymentResult: "processing" | "paid" | "refunded" | "failed";
+        PhotoRequest: {
+            imageKey: string;
+            altText?: null | string;
+            light?: null | string;
+            isCutOut?: boolean;
+        };
         PostalAddress: {
             recipientName: string;
             line1: string;
@@ -3308,6 +3486,12 @@ export interface components {
             state: null | string;
             postalCode: null | string;
             countryCode: string;
+        };
+        PriceFilterResponse: {
+            /** Format: int32 */
+            maxCents: number;
+            /** Format: int32 */
+            count: number;
         };
         ProblemDetails: {
             type?: null | string;
@@ -3325,26 +3509,29 @@ export interface components {
             /** Format: int32 */
             categoryId?: null | number;
         };
-        ProductRequest: {
-            name: string;
-            description: string;
+        ProductCountsResponse: {
             /** Format: int32 */
-            categoryId: number;
+            active: number;
             /** Format: int32 */
-            priceCents: number;
+            archived: number;
             /** Format: int32 */
-            stock: number;
-            imageKey: string;
+            low: number;
+            /** Format: int32 */
+            soldOut: number;
         };
-        ProductResponse: {
+        ProductDetailResponse: {
             /** Format: int32 */
             id: number;
             name: string;
+            summary: null | string;
             description: string;
             /** Format: int32 */
             priceCents: number;
             /** Format: int32 */
+            maxPriceCents: number;
+            /** Format: int32 */
             compareAtPriceCents: null | number;
+            onDeal: boolean;
             dealDescription: null | string;
             /** Format: int32 */
             stock: number;
@@ -3352,11 +3539,92 @@ export interface components {
             categoryId: number;
             categoryName: string;
             imageUrl: string;
+            light: null | string;
+            isCutOut: boolean;
+            options: components["schemas"]["ProductOptionResponse"][];
+            /** Format: int32 */
+            variantId: null | number;
+            variants: components["schemas"]["ProductVariantResponse"][];
+            photos: components["schemas"]["ProductPhotoResponse"][];
+            facts: components["schemas"]["ProductFactResponse"][];
+        };
+        ProductFactResponse: {
+            name: string;
+            value: string;
+        };
+        ProductFiltersResponse: {
+            options: components["schemas"]["OptionFilterResponse"][];
+            facts: components["schemas"]["FactFilterResponse"][];
+            prices: components["schemas"]["PriceFilterResponse"][];
+        };
+        ProductOptionResponse: {
+            name: string;
+            values: components["schemas"]["ProductOptionValueResponse"][];
+        };
+        ProductOptionValueResponse: {
+            name: string;
+            swatch: null | string;
+        };
+        ProductPhotoResponse: {
+            imageUrl: string;
+            altText: null | string;
+            light: null | string;
+            isCutOut: boolean;
+        };
+        ProductRequest: {
+            name: string;
+            summary?: null | string;
+            description: string;
+            /** Format: int32 */
+            categoryId: number;
+            dealDescription?: null | string;
+            options: components["schemas"]["OptionRequest"][];
+            variants: components["schemas"]["VariantRequest"][];
+            photos: components["schemas"]["PhotoRequest"][];
+            facts: components["schemas"]["FactRequest"][];
+        };
+        ProductResponse: {
+            /** Format: int32 */
+            id: number;
+            name: string;
+            summary: null | string;
+            description: string;
+            /** Format: int32 */
+            priceCents: number;
+            /** Format: int32 */
+            maxPriceCents: number;
+            /** Format: int32 */
+            compareAtPriceCents: null | number;
+            onDeal: boolean;
+            dealDescription: null | string;
+            /** Format: int32 */
+            stock: number;
+            /** Format: int32 */
+            categoryId: number;
+            categoryName: string;
+            imageUrl: string;
+            light: null | string;
+            isCutOut: boolean;
+            options: components["schemas"]["ProductOptionResponse"][];
+            /** Format: int32 */
+            variantId: null | number;
         };
         /** @enum {unknown} */
         ProductSort: "newest" | "oldest" | "cheapest" | "priciest";
         /** @enum {unknown} */
         ProductStatus: "active" | "archived" | "all";
+        ProductVariantResponse: {
+            /** Format: int32 */
+            id: number;
+            values: string[];
+            /** Format: int32 */
+            priceCents: number;
+            /** Format: int32 */
+            compareAtPriceCents: null | number;
+            /** Format: int32 */
+            stock: number;
+            imageUrl: null | string;
+        };
         PublicStoreSettingsResponse: {
             storeName: string;
             supportEmail: null | string;
@@ -3364,6 +3632,8 @@ export interface components {
             shippingFlatRateCents: number;
             /** Format: int32 */
             freeShippingThresholdCents: null | number;
+            /** Format: int16 */
+            dispatchDays: null | number;
             returnPolicy: components["schemas"]["ReturnPolicy"];
             /** Format: int16 */
             returnWindowDays: null | number;
@@ -3373,6 +3643,7 @@ export interface components {
             timeZoneId: string;
             guestCheckout: boolean;
             storefront: components["schemas"]["StorefrontResponse"];
+            demo: null | components["schemas"]["DemoResponse"];
         };
         RegisterRequest: {
             username: string;
@@ -3419,7 +3690,7 @@ export interface components {
             count: number;
         };
         /** @enum {unknown} */
-        StockLevel: "in_stock" | "low" | "sold_out" | null;
+        StockLevel: "in_stock" | "low" | "sold_out" | "restock" | null;
         StorefrontResponse: {
             theme: components["schemas"]["StorefrontTheme"];
             tagline: null | string;
@@ -3432,7 +3703,13 @@ export interface components {
             heroHighlight: null | string;
             heroText: null | string;
             heroButtonLabel: null | string;
+            heroImageUrl: null | string;
+            heroImageDarkUrl: null | string;
+            heroTallImageUrl: null | string;
+            heroTallImageDarkUrl: null | string;
             homeSections: components["schemas"]["HomeSection"][];
+            /** Format: int32 */
+            underPriceCents: null | number;
             aboutText: null | string;
             contactPhone: null | string;
             contactAddress: null | string;
@@ -3441,6 +3718,10 @@ export interface components {
         StorefrontSettingsResponse: {
             storeName: string;
             logoImageKey: null | string;
+            heroImageKey: null | string;
+            heroImageDarkKey: null | string;
+            heroTallImageKey: null | string;
+            heroTallImageDarkKey: null | string;
             storefront: components["schemas"]["StorefrontResponse"];
             /** Format: date-time */
             updatedAtUtc: string;
@@ -3455,6 +3736,8 @@ export interface components {
             shippingFlatRateCents: number;
             /** Format: int32 */
             freeShippingThresholdCents: null | number;
+            /** Format: int16 */
+            dispatchDays: null | number;
             returnPolicy: components["schemas"]["ReturnPolicy"];
             /** Format: int16 */
             returnWindowDays: null | number;
@@ -3483,10 +3766,20 @@ export interface components {
             /** Format: int32 */
             productId: number;
             name: string;
+            imageUrl: string;
+            isCutOut: boolean;
             /** Format: int32 */
             quantity: number;
             /** Format: int32 */
             revenueCents: number;
+        };
+        UpdateCategoryRequest: {
+            /** Format: byte */
+            rowVersion: string;
+            name: string;
+            line?: null | string;
+            imageKey: string;
+            facts: string[];
         };
         UpdateOrderRequest: {
             status: components["schemas"]["OrderStatus"];
@@ -3504,14 +3797,15 @@ export interface components {
             /** Format: byte */
             rowVersion: string;
             name: string;
+            summary?: null | string;
             description: string;
             /** Format: int32 */
             categoryId: number;
-            /** Format: int32 */
-            priceCents: number;
-            /** Format: int32 */
-            stock: number;
-            imageKey: string;
+            dealDescription?: null | string;
+            options: components["schemas"]["OptionRequest"][];
+            variants: components["schemas"]["VariantRequest"][];
+            photos: components["schemas"]["PhotoRequest"][];
+            facts: components["schemas"]["FactRequest"][];
         };
         UpdateStorefrontRequest: {
             storeName: string;
@@ -3526,7 +3820,13 @@ export interface components {
             heroHighlight?: null | string;
             heroText?: null | string;
             heroButtonLabel?: null | string;
+            heroImageKey?: null | string;
+            heroImageDarkKey?: null | string;
+            heroTallImageKey?: null | string;
+            heroTallImageDarkKey?: null | string;
             homeSections: components["schemas"]["HomeSection"][];
+            /** Format: int32 */
+            underPriceCents?: null | number;
             aboutText?: null | string;
             contactPhone?: null | string;
             contactAddress?: null | string;
@@ -3544,6 +3844,8 @@ export interface components {
             shippingFlatRateCents: number;
             /** Format: int32 */
             freeShippingThresholdCents?: null | number;
+            /** Format: int16 */
+            dispatchDays?: null | number;
             returnPolicy: components["schemas"]["ReturnPolicy"];
             /** Format: int16 */
             returnWindowDays?: null | number;
@@ -3559,6 +3861,21 @@ export interface components {
         UploadedImageResponse: {
             key: string;
             url: string;
+        };
+        VariantRequest: {
+            /** Format: int32 */
+            id?: null | number;
+            values: string[];
+            code?: null | string;
+            /** Format: int32 */
+            priceCents: number;
+            /** Format: int32 */
+            compareAtPriceCents?: null | number;
+            /** Format: int32 */
+            stock: number;
+            imageKey?: null | string;
+            /** Format: byte */
+            rowVersion?: null | string;
         };
     };
     responses: never;

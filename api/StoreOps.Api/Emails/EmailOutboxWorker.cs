@@ -2,8 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace StoreOps.Api.Emails;
 
-// Checks the outbox every few seconds. One instance of the API runs it; a second instance would
-// need a claim on each row before sending.
+// Checks the outbox every few seconds. Every instance of the API runs it; the sender claims each email first.
 public sealed class EmailOutboxWorker(
     IServiceScopeFactory scopes, IOptions<EmailOptions> options, ILogger<EmailOutboxWorker> logger) : BackgroundService
 {

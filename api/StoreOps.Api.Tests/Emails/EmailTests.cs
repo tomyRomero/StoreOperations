@@ -62,7 +62,7 @@ public class EmailTests(ApiFixture api, MailpitFixture mailpit) : IClassFixture<
     {
         var sale = await api.PaidCheckoutAsync(quantity: 2, stock: 5);
         await using (var db = api.CreateContext())
-            await db.Products.Where(p => p.Id == sale.ProductId).ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, 0), Ct);
+            await db.ProductVariants.Where(v => v.Id == sale.VariantId).ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, 0), Ct);
 
         await api.WebhookArrivesAsync(sale);
 
@@ -94,7 +94,7 @@ public class EmailTests(ApiFixture api, MailpitFixture mailpit) : IClassFixture<
         await SendDueAsync(withMailpit);
 
         var delivered = await mailpit.MessagesToAsync(sale.Email);
-        Assert.Contains(delivered, m => m.Subject == "Order confirmation from My store" && m.Html.Contains("Thanks for your order!"));
+        Assert.Contains(delivered, m => m.Subject == "Order confirmation from My store" && m.Html.Contains("Thanks for your order"));
         Assert.All(await QueuedToAsync(sale.Email), m => Assert.Equal(EmailStatus.Sent, m.Status));
     }
 
@@ -121,6 +121,34 @@ public class EmailTests(ApiFixture api, MailpitFixture mailpit) : IClassFixture<
         await SendDueAsync(withNoServer);
 
         Assert.Equal(EmailStatus.Failed, (await QueuedToAsync(sale.Email)).Single(m => m.Id == waiting.Id).Status);
+    }
+
+    [Fact]
+    public async Task A_password_reset_does_not_wait_behind_a_newsletter()
+    {
+        await using var withMailpit = WithSmtp(mailpit.Host, mailpit.Port);
+        await SendDueAsync(withMailpit);
+        // More than one round sends
+        await QueueAsync(EmailKind.Newsletter, $"{Guid.NewGuid():N}@example.test", count: 30);
+        var forgetful = $"{Guid.NewGuid():N}@example.test";
+        await QueueAsync(EmailKind.PasswordReset, forgetful);
+
+        await SendOneRoundAsync(withMailpit);
+
+        Assert.Equal(EmailStatus.Sent, Assert.Single(await QueuedToAsync(forgetful)).Status);
+    }
+
+    [Fact]
+    public async Task Two_senders_at_once_send_each_email_once()
+    {
+        var customer = $"{Guid.NewGuid():N}@example.test";
+        await QueueAsync(EmailKind.OrderStatusUpdate, customer, count: 10);
+        await using var withMailpit = WithSmtp(mailpit.Host, mailpit.Port);
+
+        await Task.WhenAll(SendDueAsync(withMailpit), SendDueAsync(withMailpit));
+
+        Assert.Equal(10, (await mailpit.MessagesToAsync(customer)).Count);
+        Assert.All(await QueuedToAsync(customer), m => Assert.Equal(EmailStatus.Sent, m.Status));
     }
 
     [Fact]
@@ -160,18 +188,37 @@ public class EmailTests(ApiFixture api, MailpitFixture mailpit) : IClassFixture<
             .UseSetting("Email:Host", host)
             .UseSetting("Email:Port", port.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .UseSetting("Email:Security", "None")
-            .UseSetting("Email:FromAddress", "orders@palettehub.test"));
+            .UseSetting("Email:FromAddress", "orders@storeops.test"));
 
-    // Batch after batch until nothing more goes out, as the background worker would
+    // Round after round until nothing more goes out, as the background worker would
     private static async Task SendDueAsync(WebApplicationFactory<Program> factory)
     {
         int sent;
         do
-        {
-            await using var scope = factory.Services.CreateAsyncScope();
-            sent = await scope.ServiceProvider.GetRequiredService<EmailOutboxSender>().SendDueAsync(Ct);
-        }
+            sent = await SendOneRoundAsync(factory);
         while (sent > 0);
+    }
+
+    private static async Task<int> SendOneRoundAsync(WebApplicationFactory<Program> factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<EmailOutboxSender>().SendDueAsync(Ct);
+    }
+
+    private async Task QueueAsync(EmailKind kind, string address, int count = 1)
+    {
+        await using var db = api.CreateContext();
+        for (var i = 0; i < count; i++)
+            db.EmailOutbox.Add(new EmailOutboxMessage
+            {
+                Kind = kind,
+                ToAddress = address,
+                Subject = "A test email",
+                HtmlBody = "<p>Hello</p>",
+                TextBody = "Hello",
+                NextAttemptAtUtc = DateTime.UtcNow,
+            });
+        await db.SaveChangesAsync(Ct);
     }
 
     private async Task<List<EmailOutboxMessage>> QueuedToAsync(string address)

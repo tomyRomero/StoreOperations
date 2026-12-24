@@ -2,22 +2,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ContentPage, ContentSection } from "@/components/content/ContentPage";
 import { getStoreSettings } from "@/lib/data/catalog";
-import { storeNameOf } from "@/lib/storefront";
 
 export const metadata: Metadata = {
   title: "Privacy",
   description: "What we keep about you, why, and what you can do about it.",
+  alternates: { canonical: "/privacy" },
 };
 
 // Written from what the code actually stores and sends: keep it in step when that changes
 export default async function PrivacyPage() {
   const settings = await getStoreSettings();
-  const storeName = storeNameOf(settings);
-  const supportEmail = settings?.supportEmail;
+  const storeName = settings.storeName;
+  const supportEmail = settings.supportEmail;
 
   return (
     <ContentPage
-      eyebrow="Your data"
       title="Privacy"
       lead="We keep only what we need to take, ship and support your orders. We don't sell your details or share them for advertising."
     >
@@ -45,6 +44,7 @@ export default async function PrivacyPage() {
       <ContentSection title="Cookies and your browser">
         <ul>
           <li>One cookie keeps you signed in. It lasts 7 days, renews while you use the site, and is removed when you sign out.</li>
+          <li>Two more remember whether you chose light or dark, and which look the store had when you last saw it.</li>
           <li>Before you sign in, your bag is kept in your browser. When you sign in, it moves into your account.</li>
           <li>At checkout, Stripe sets its own cookies to help prevent fraud.</li>
           <li>There are no analytics or advertising trackers.</li>

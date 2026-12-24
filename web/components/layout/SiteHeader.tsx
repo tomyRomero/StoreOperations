@@ -16,42 +16,29 @@ type Props = {
   lowStockThreshold: number;
 };
 
+// The parts in Suspense read the address: to come back after signing in, to mark the current list
 export function SiteHeader({ categories, hasDeals, lowStockThreshold }: Props) {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/75 backdrop-blur-xl">
-      <div className="container relative grid h-15 grid-cols-[1fr_auto_1fr] items-center gap-3 lg:h-19">
-        <div className="flex items-center justify-self-start">
-          {/* The parts that read the address (to come back after signing in, to mark the current list) */}
-          <Suspense>
-            <MobileNav categories={categories} hasDeals={hasDeals} />
-          </Suspense>
-          <Link href="/" className="rounded-lg max-lg:hidden">
-            <StoreLogo />
-            <span className="sr-only">, home</span>
-          </Link>
-        </div>
+    <header className="header-glass sticky top-0 z-40">
+      <div className="container flex h-15 items-center gap-2 lg:h-18 lg:gap-9">
+        <Suspense>
+          <MobileNav categories={categories} hasDeals={hasDeals} />
+        </Suspense>
+        <Link href="/" className="flex min-h-11 min-w-0 items-center rounded-lg lg:max-w-64 lg:shrink-0">
+          <StoreLogo />
+          <span className="sr-only">, home</span>
+        </Link>
+        <Suspense>
+          <HeaderNav categories={categories} hasDeals={hasDeals} />
+        </Suspense>
 
-        <div className="justify-self-center">
-          <Link href="/" className="rounded-lg lg:hidden">
-            <StoreLogo compact />
-            <span className="sr-only">, home</span>
-          </Link>
-          <Suspense>
-            <div className="max-lg:hidden">
-              <HeaderNav categories={categories} hasDeals={hasDeals} />
-            </div>
-          </Suspense>
-        </div>
-
-        <div className="flex items-center gap-1 justify-self-end lg:gap-2">
+        <div className="ml-auto flex shrink-0 items-center lg:gap-1.5">
           <Suspense>
             <SearchPalette categories={categories} lowStockThreshold={lowStockThreshold} />
           </Suspense>
-          <ThemeToggle className="size-10 justify-center rounded-full border text-ink-2 hover:bg-foreground/5 hover:text-foreground max-lg:hidden" />
+          <ThemeToggle className="size-10.5 justify-center rounded-full hover:bg-foreground/9 max-lg:hidden" />
           <Suspense>
-            <div className="max-lg:hidden">
-              <AccountMenu />
-            </div>
+            <AccountMenu />
           </Suspense>
           <CartButton />
         </div>

@@ -9,21 +9,32 @@ describe("signInPath", () => {
 
 describe("currentPath", () => {
   it("keeps the query, so the page comes back as it was", () => {
-    expect(currentPath("/products", new URLSearchParams("q=canvas&sort=price-asc"))).toBe("/products?q=canvas&sort=price-asc");
+    expect(currentPath("/products", new URLSearchParams("q=lamp&sort=price-asc"))).toBe("/products?q=lamp&sort=price-asc");
     expect(currentPath("/cart", new URLSearchParams())).toBe("/cart");
   });
 });
 
 describe("safeReturnPath", () => {
-  it.each(["/cart", "/account/orders/SEED0001", "/products?categories=1,2"])("keeps the site's own path %s", (path) => {
+  it.each(["/cart", "/account/orders/7K3M9Q2A", "/products?categories=1,2", "/products?q=a%2Fb#results"])("keeps the site's own path %s", (path) => {
     expect(safeReturnPath(path)).toBe(path);
   });
 
   // A crafted sign-in link must not send someone to another site after they sign in
-  it.each(["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", "", null, undefined])(
-    "sends %j home instead",
-    (value) => {
-      expect(safeReturnPath(value)).toBe("/");
-    },
-  );
+  it.each([
+    "https://evil.example",
+    "//evil.example",
+    "/\\evil.example",
+    // Browsers drop tabs and new lines, which leaves //evil.example
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\t\\evil.example",
+    // Resolves to the path //evil.example
+    "/.//evil.example",
+    "javascript:alert(1)",
+    "",
+    null,
+    undefined,
+  ])("sends %j home instead", (value) => {
+    expect(safeReturnPath(value)).toBe("/");
+  });
 });

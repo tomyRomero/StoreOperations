@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFormState } from "react-hook-form";
 import { Archive, ArchiveRestore } from "lucide-react";
 import {
   AlertDialog,
@@ -19,11 +20,15 @@ import { toast } from "@/components/ui/use-toast";
 import { api } from "@/lib/api/browser";
 import { problemMessage } from "@/lib/api/problems";
 import type { AdminProduct } from "@/lib/api/types";
+import { keepFocus } from "../keep-focus";
+
+const kept = keepFocus("archive");
 
 // Products are archived rather than deleted, so past orders keep their links. Archiving takes the
 // product out of the store (and out of carts); restoring puts it back.
 export function ArchiveButton({ product }: { product: AdminProduct }) {
   const router = useRouter();
+  const { isDirty } = useFormState();
   const [busy, setBusy] = useState(false);
   const archived = product.archivedAtUtc !== null;
 
@@ -45,7 +50,7 @@ export function ArchiveButton({ product }: { product: AdminProduct }) {
 
   if (archived) {
     return (
-      <Button variant="outline" loading={busy} onClick={() => void change()}>
+      <Button ref={kept} variant="outline" loading={busy} onClick={() => void change()}>
         <ArchiveRestore aria-hidden />
         Restore to the store
       </Button>
@@ -55,7 +60,7 @@ export function ArchiveButton({ product }: { product: AdminProduct }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" loading={busy}>
+        <Button ref={kept} variant="outline" loading={busy}>
           <Archive aria-hidden />
           Archive
         </Button>
@@ -65,6 +70,7 @@ export function ArchiveButton({ product }: { product: AdminProduct }) {
           <AlertDialogTitle>Archive {product.name}?</AlertDialogTitle>
           <AlertDialogDescription>
             It leaves the store and customers&apos; carts. Past orders keep it, and you can restore it here at any time.
+            {isDirty && " What you changed and haven't saved is lost."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

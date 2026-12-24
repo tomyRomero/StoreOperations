@@ -4,27 +4,34 @@ using Microsoft.EntityFrameworkCore;
 using StoreOps.Api.Data;
 using StoreOps.Api.Domain;
 using StoreOps.Api.Emails;
+using StoreOps.Api.Orders.Services;
 using StoreOps.Api.Payments;
 
 namespace StoreOps.Api.Checkouts.Services;
 
-public sealed record PlacedOrder(int Id, string OrderNumber, OrderStatus Status, string StripeTaxCalculationId, string? StripeTaxTransactionId);
-
-// Turns a paid checkout into an order and queues its emails. Stripe may deliver the same webhook more
-// than once, or two deliveries at the same moment; every step is safe to repeat, and the unique
-// PaymentIntent id on orders means there is only ever one order per payment.
+// Turns a paid checkout into an order and queues its emails. Stripe's webhook, the confirmation page and
+// the recovery job may all report the same payment, even at the same moment; every step is safe to repeat,
+// and the unique PaymentIntent id on orders means there is only ever one order per payment.
 public sealed class OrderPlacement(
-    AppDbContext db, IPayments payments, StoreEmails emails, TimeProvider clock, ILogger<OrderPlacement> logger)
+    AppDbContext db,
+    IPayments payments,
+    OrderPayments orderPayments,
+    StoreEmails emails,
+    TimeProvider clock,
+    ILogger<OrderPlacement> logger)
 {
+    // Longer than the three days Stripe itself keeps retrying a webhook
+    private static readonly TimeSpan MissedPaymentWindow = TimeSpan.FromDays(7);
+
     // No 0/O or 1/I, so a number read out over the phone can't be misheard
-    private const string OrderNumberAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    public const string OrderNumberAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
     private static readonly JsonSerializerOptions DetailsJson = new(JsonSerializerDefaults.Web);
 
     public async Task PlaceAsync(string paymentIntentId, int amountReceivedCents, CancellationToken ct)
     {
-        var order = await FindAsync(paymentIntentId, ct);
-        if (order is null)
+        var orderNumber = await FindAsync(paymentIntentId, ct);
+        if (orderNumber is null)
         {
             var checkout = await db.Checkouts
                 .AsNoTracking()
@@ -37,27 +44,44 @@ public sealed class OrderPlacement(
                 return;
             }
 
-            order = await CreateAsync(checkout, amountReceivedCents, ct);
+            orderNumber = await CreateAsync(checkout, amountReceivedCents, ct);
         }
 
-        // The order is safely stored. Now the Stripe calls that complete it; if one fails the webhook
-        // fails, and Stripe's retry lands here again with only the missing step left to do. An order an
-        // admin cancelled or refunded before that retry was already refunded (repeating it is harmless),
-        // and no tax is ever recorded for money given back.
-        if (order.Status is OrderStatus.Refunded or OrderStatus.Cancelled)
+        await orderPayments.FinishAsync(orderNumber, ct);
+    }
+
+    // Payments that went through while neither the webhook nor the confirmation page reported them
+    public async Task PlaceMissedAsync(CancellationToken ct)
+    {
+        var since = clock.GetUtcNow().UtcDateTime - MissedPaymentWindow;
+        await foreach (var paid in payments.PaidSinceAsync(since, ct))
         {
-            await payments.RefundAsync(paymentIntentId, ct);
-        }
-        else if (order.StripeTaxTransactionId is null)
-        {
-            var transactionId = await payments.RecordTaxAsync(order.StripeTaxCalculationId, order.OrderNumber, ct);
-            await db.Orders
-                .Where(o => o.Id == order.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(o => o.StripeTaxTransactionId, transactionId), ct);
+            if (!await db.Checkouts.AnyAsync(c => c.StripePaymentIntentId == paid.Id && c.Status == CheckoutStatus.Open, ct))
+                continue;
+
+            try
+            {
+                await PlaceMissedAsync(paid, ct);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(error, "Placing the order for payment {PaymentIntentId} failed; trying again later", paid.Id);
+            }
         }
     }
 
-    private async Task<PlacedOrder> CreateAsync(Checkout checkout, int amountReceivedCents, CancellationToken ct)
+    // False when the money was already given back in Stripe, so there's no order to place
+    public async Task<bool> PlaceMissedAsync(PaymentIntentState paid, CancellationToken ct)
+    {
+        var returned = await payments.GetReturnedAsync(paid.Id, ct);
+        if (returned.RefundedCents >= paid.AmountReceivedCents)
+            return false;
+
+        await PlaceAsync(paid.Id, paid.AmountReceivedCents, ct);
+        return true;
+    }
+
+    private async Task<string> CreateAsync(Checkout checkout, int amountReceivedCents, CancellationToken ct)
     {
         try
         {
@@ -65,24 +89,24 @@ public sealed class OrderPlacement(
         }
         catch (DbUpdateException exception) when (exception.IsUniqueViolation())
         {
-            // A second delivery of the same webhook placed it a moment ago; this attempt was rolled back.
-            // Anything else (an order number or link clash) fails the webhook, and Stripe's retry draws again.
+            // The same payment, reported twice, was placed a moment ago; this attempt was rolled back.
+            // Anything else (an order number or link clash) fails here, and the next attempt draws again.
             if (await FindAsync(checkout.StripePaymentIntentId, ct) is { } placedMeanwhile)
                 return placedMeanwhile;
             throw;
         }
     }
 
-    private async Task<PlacedOrder> CreateInTransactionAsync(Checkout checkout, int amountReceivedCents, CancellationToken ct)
+    private async Task<string> CreateInTransactionAsync(Checkout checkout, int amountReceivedCents, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
 
         // The money received must match the quote exactly, and every line must still be in stock;
         // otherwise the order is recorded as refunded
         var refundNote = amountReceivedCents != checkout.TotalCents
-            ? "Your cart changed while you were paying, so we refunded this payment in full. Please check out again."
+            ? "Your bag changed while you were paying, so this payment is being refunded in full. Please check out again."
             : !await TakeStockAsync(checkout.Lines, ct)
-                ? "An item sold out while you were paying, so we refunded this payment in full."
+                ? "An item sold out while you were paying, so this payment is being refunded in full."
                 : null;
 
         var order = new Order
@@ -100,11 +124,13 @@ public sealed class OrderPlacement(
             TotalCents = checkout.TotalCents,
             StripePaymentIntentId = checkout.StripePaymentIntentId,
             StripeTaxCalculationId = checkout.StripeTaxCalculationId,
+            StripePending = true,
             PlacedAtUtc = now,
             Lines = checkout.Lines.Select(l => new OrderLine
             {
-                ProductId = l.ProductId,
+                VariantId = l.VariantId,
                 ProductName = l.ProductName,
+                VariantName = l.VariantName,
                 UnitPriceCents = l.UnitPriceCents,
                 ImageKey = l.ImageKey,
                 Quantity = l.Quantity,
@@ -122,13 +148,13 @@ public sealed class OrderPlacement(
                 .SetProperty(c => c.Status, CheckoutStatus.Completed)
                 .SetProperty(c => c.CompletedAtUtc, now), ct);
 
-        // Bought products leave a customer's cart (a guest's is in their browser). After a refund the cart
+        // What was bought leaves a customer's cart (a guest's is in their browser). After a refund the cart
         // stays, so the customer can try again.
         if (refundNote is null && checkout.UserId is { } userId)
         {
-            var bought = checkout.Lines.Select(l => l.ProductId).ToList();
+            var bought = checkout.Lines.Select(l => l.VariantId).ToList();
             await db.CartItems
-                .Where(i => i.UserId == userId && bought.Contains(i.ProductId))
+                .Where(i => i.UserId == userId && bought.Contains(i.VariantId))
                 .ExecuteDeleteAsync(ct);
         }
 
@@ -149,7 +175,7 @@ public sealed class OrderPlacement(
 
         await db.SaveChangesAsync(ct);
 
-        return new PlacedOrder(order.Id, order.OrderNumber, order.Status, order.StripeTaxCalculationId, null);
+        return order.OrderNumber;
     }
 
     // Takes each line's stock with one UPDATE that only succeeds while enough is left, so stock can
@@ -159,9 +185,9 @@ public sealed class OrderPlacement(
         var taken = new List<CheckoutLine>();
         foreach (var line in lines)
         {
-            var updated = await db.Products
-                .Where(p => p.Id == line.ProductId && p.Stock >= line.Quantity)
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, p => p.Stock - line.Quantity), ct);
+            var updated = await db.ProductVariants
+                .Where(v => v.Id == line.VariantId && v.Stock >= line.Quantity)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock - line.Quantity), ct);
             if (updated == 1)
             {
                 taken.Add(line);
@@ -169,18 +195,18 @@ public sealed class OrderPlacement(
             }
 
             foreach (var put in taken)
-                await db.Products
-                    .Where(p => p.Id == put.ProductId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.Stock, p => p.Stock + put.Quantity), ct);
+                await db.ProductVariants
+                    .Where(v => v.Id == put.VariantId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock + put.Quantity), ct);
             return false;
         }
 
         return true;
     }
 
-    private Task<PlacedOrder?> FindAsync(string paymentIntentId, CancellationToken ct) =>
+    private Task<string?> FindAsync(string paymentIntentId, CancellationToken ct) =>
         db.Orders
             .Where(o => o.StripePaymentIntentId == paymentIntentId)
-            .Select(o => new PlacedOrder(o.Id, o.OrderNumber, o.Status, o.StripeTaxCalculationId, o.StripeTaxTransactionId))
+            .Select(o => o.OrderNumber)
             .SingleOrDefaultAsync(ct);
 }

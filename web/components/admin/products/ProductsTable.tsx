@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ChevronDown, FolderInput, TagIcon } from "lucide-react";
-import { BulkBar, SelectBox, useSelection } from "@/components/admin/list/selection";
+import { ChevronDown } from "lucide-react";
+import { RowLink } from "@/components/admin/list/RowLink";
+import { BulkBar, focusList, SelectBox, useSelection } from "@/components/admin/list/selection";
 import { SortableHead } from "@/components/admin/list/SortableHead";
+import { StockText } from "@/components/admin/products/StockText";
+import { Thumb } from "@/components/admin/Thumb";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,33 +18,28 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/use-toast";
 import { api } from "@/lib/api/browser";
-import { problemMessage } from "@/lib/api/problems";
-import type { AdminCategory, AdminProduct } from "@/lib/api/types";
-import { formatDate } from "@/lib/format";
-import { formatMoney } from "@/lib/money";
+import { failedChange } from "@/lib/api/problems";
+import type { AdminCategory, AdminProductSummary } from "@/lib/api/types";
+import { plural } from "@/lib/format";
+import { formatMoneyBrief, startingPrice } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  products: AdminProduct[];
+  products: AdminProductSummary[];
   categories: AdminCategory[];
-  lowStockThreshold: number;
-  timeZone: string;
   sort: string;
-  sortHrefs: { name: string; price: string; stock: string; created: string };
+  sortHrefs: { name: string; price: string; sold: string; stock: string };
 };
 
 type Pending = { action: "archive" } | { action: "end_deal" } | { action: "move"; category: AdminCategory };
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 // A bulk action applies only to the ticked products it makes sense for, and the dialog says which
-export function ProductsTable({ products, categories, lowStockThreshold, timeZone, sort, sortHrefs }: Props) {
+export function ProductsTable({ products, categories, sort, sortHrefs }: Props) {
   const router = useRouter();
   const selection = useSelection(products.map((p) => p.id));
   const [pending, setPending] = useState<Pending | null>(null);
@@ -57,7 +53,7 @@ export function ProductsTable({ products, categories, lowStockThreshold, timeZon
   const eligibleFor = (p: Pending | null) => {
     if (!p) return [];
     if (p.action === "archive") return chosen.filter((product) => product.archivedAtUtc === null);
-    if (p.action === "end_deal") return chosen.filter((product) => product.compareAtPriceCents !== null);
+    if (p.action === "end_deal") return chosen.filter((product) => product.onDeal);
     return chosen.filter((product) => product.categoryId !== p.category.id);
   };
   const eligible = eligibleFor(pending);
@@ -75,12 +71,12 @@ export function ProductsTable({ products, categories, lowStockThreshold, timeZon
     setPending(null);
 
     if (!data) {
-      toast({ variant: "destructive", title: "Couldn't change the products", description: problemMessage(error) });
+      toast(failedChange("Couldn't change the products", error));
       return;
     }
 
     const verb = done.action === "archive" ? "archived" : done.action === "end_deal" ? "taken off sale" : `moved to ${done.category.name}`;
-    if (data.succeeded.length > 0) toast({ variant: "success", title: `${plural(data.succeeded.length, "product", "products")} ${verb}` });
+    if (data.succeeded.length > 0) toast({ variant: "success", title: `${plural(data.succeeded.length, "product")} ${verb}` });
     if (data.failed.length > 0) {
       const name = (id: number) => products.find((p) => p.id === id)?.name ?? `Product ${id}`;
       toast({
@@ -94,27 +90,79 @@ export function ProductsTable({ products, categories, lowStockThreshold, timeZon
   };
 
   return (
-    <div className="grid gap-3">
-      <BulkBar count={selection.selected.length} noun={["product", "products"]} onClear={selection.clear}>
-        <Button size="sm" variant="secondary" disabled={toArchive === 0} onClick={() => setPending({ action: "archive" })}>
-          <Archive aria-hidden />
-          Archive
-        </Button>
-        <Button size="sm" variant="secondary" disabled={onDeal === 0} onClick={() => setPending({ action: "end_deal" })}>
-          <TagIcon aria-hidden />
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-13">
+              <SelectBox label="Select all products on this page" checked={selection.all} indeterminate={selection.some} onChange={selection.toggleAll} />
+            </TableHead>
+            <SortableHead label="Product" column="name" sort={sort} href={sortHrefs.name} />
+            <TableHead className="@max-4xl:hidden">Department</TableHead>
+            <SortableHead label="Price" column="price" sort={sort} href={sortHrefs.price} className="text-right [&>a]:flex-row-reverse" />
+            <SortableHead label="Sold in 30 days" column="sold" sort={sort} href={sortHrefs.sold} className="text-right [&>a]:flex-row-reverse" />
+            <SortableHead label="Stock" column="stock" sort={sort} href={sortHrefs.stock} className="text-right [&>a]:flex-row-reverse" />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {products.map((product) => {
+            const selected = selection.isSelected(product.id);
+            return (
+              <TableRow key={product.id} data-state={selected ? "selected" : undefined}>
+                <TableCell className="phone:row-span-2">
+                  <SelectBox label={`Select ${product.name}`} checked={selected} onChange={() => selection.toggle(product.id)} />
+                </TableCell>
+                <TableCell className="phone:row-span-2">
+                  <div className="flex items-center gap-3">
+                    <Thumb photo={product} size={46} className={cn(product.archivedAtUtc !== null && "opacity-60 grayscale")} />
+                    <div className="min-w-36 [overflow-wrap:anywhere] phone:min-w-0">
+                      <RowLink href={`/admin/products/${product.id}`}>{product.name}</RowLink>
+                      <span className="block text-sm text-muted-foreground">
+                        {product.archivedAtUtc !== null ? "Archived" : product.variantCount > 1 && plural(product.variantCount, "variant")}
+                        <span className="hidden phone:block">{product.soldIn30Days.toLocaleString("en-US")} sold in 30 days</span>
+                      </span>
+                    </div>
+                  </div>
+                </TableCell>
+                <TableCell className="text-muted-foreground @max-4xl:hidden">{product.categoryName}</TableCell>
+                <TableCell className="whitespace-nowrap text-right tabular-nums phone:col-start-3 phone:row-start-1">
+                  {product.onDeal && (
+                    <span className="mr-2 text-sm text-muted-foreground phone:mr-1.5">
+                      {product.compareAtPriceCents === null ? (
+                        "Some on sale"
+                      ) : (
+                        <>
+                          <span className="sr-only">was </span>
+                          <s>{formatMoneyBrief(product.compareAtPriceCents)}</s>
+                        </>
+                      )}
+                    </span>
+                  )}
+                  <span className="font-medium">{startingPrice(product)}</span>
+                </TableCell>
+                <TableCell className="text-right tabular-nums phone:hidden">{product.soldIn30Days.toLocaleString("en-US")}</TableCell>
+                <TableCell className="text-right phone:col-start-3 phone:row-start-2">
+                  <StockText product={product} />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+
+      <BulkBar selection={selection} noun="product">
+        <Button variant="outline" disabled={onDeal === 0} onClick={() => setPending({ action: "end_deal" })}>
           End deal
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button ref={moveButton} size="sm" variant="secondary">
-              <FolderInput aria-hidden />
+            <Button ref={moveButton} variant="outline">
               Move to
               <ChevronDown aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-64">
-            <DropdownMenuLabel>Move to category</DropdownMenuLabel>
-            <DropdownMenuSeparator />
+          <DropdownMenuContent align="end" side="top" className="w-64">
+            <DropdownMenuLabel className="text-sm font-medium">Move to a department</DropdownMenuLabel>
             {categories.map((category) => {
               // Products already in this category stay put, so it's offered only if something would move
               const n = eligibleFor({ action: "move", category }).length;
@@ -128,90 +176,32 @@ export function ProductsTable({ products, categories, lowStockThreshold, timeZon
                   }}
                 >
                   <span className="flex-1">{category.name}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {n} of {chosen.length}
-                  </span>
+                  {n > 0 && n < chosen.length && (
+                    <span className="text-muted-foreground tabular-nums">
+                      {n} of {chosen.length}
+                    </span>
+                  )}
                 </DropdownMenuItem>
               );
             })}
           </DropdownMenuContent>
         </DropdownMenu>
+        <Button variant="outline" disabled={toArchive === 0} onClick={() => setPending({ action: "archive" })}>
+          Archive
+        </Button>
       </BulkBar>
-
-      <div className="min-w-0 overflow-clip rounded-xl border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10">
-                <SelectBox label="Select all products on this page" checked={selection.all} indeterminate={selection.some} onChange={selection.toggleAll} />
-              </TableHead>
-              <SortableHead label="Product" column="name" sort={sort} href={sortHrefs.name} />
-              <TableHead>Category</TableHead>
-              <SortableHead label="Price" column="price" sort={sort} href={sortHrefs.price} className="text-right [&>a]:flex-row-reverse" />
-              <SortableHead label="Stock" column="stock" sort={sort} href={sortHrefs.stock} className="text-right [&>a]:flex-row-reverse" />
-              <SortableHead label="Added" column="created" sort={sort} href={sortHrefs.created} />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {products.map((product) => {
-              const selected = selection.isSelected(product.id);
-              const archived = product.archivedAtUtc !== null;
-              return (
-                <TableRow key={product.id} data-state={selected ? "selected" : undefined}>
-                  <TableCell>
-                    <SelectBox label={`Select ${product.name}`} checked={selected} onChange={() => selection.toggle(product.id)} />
-                  </TableCell>
-                  <TableCell className="min-w-56">
-                    <div className="flex items-center gap-3">
-                      <Image src={product.imageUrl} alt="" width={40} height={40} className={cn("aspect-square shrink-0 rounded-sm object-cover", archived && "grayscale")} />
-                      <div className="grid min-w-0 gap-1">
-                        <Link href={`/admin/products/${product.id}`} className="truncate font-semibold hover:underline">
-                          {product.name}
-                        </Link>
-                        {(archived || product.compareAtPriceCents !== null) && (
-                          <span className="flex gap-1">
-                            {archived && <Badge variant="neutral">Archived</Badge>}
-                            {product.compareAtPriceCents !== null && <Badge variant="sale">On sale</Badge>}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{product.categoryName}</TableCell>
-                  <TableCell className="text-right whitespace-nowrap tabular-nums">
-                    {product.compareAtPriceCents !== null && (
-                      <span className="mr-2 text-muted-foreground line-through">
-                        <span className="sr-only">was </span>
-                        {formatMoney(product.compareAtPriceCents)}
-                      </span>
-                    )}
-                    <span className="font-semibold">{formatMoney(product.priceCents)}</span>
-                  </TableCell>
-                  <TableCell className="text-right whitespace-nowrap tabular-nums">
-                    {product.stock === 0 ? (
-                      <Badge variant="sale">Sold out</Badge>
-                    ) : product.stock <= lowStockThreshold ? (
-                      <Badge variant="warning">{product.stock} left</Badge>
-                    ) : (
-                      product.stock
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(product.createdAtUtc, timeZone)}</TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
 
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && !working && setPending(null)}>
         <AlertDialogContent
+          className="empty:hidden"
           onCloseAutoFocus={(event) => {
+            const ticked = chosen.length > 0;
             const opened = fromMenu.current;
             fromMenu.current = false;
-            if (!opened || !moveButton.current?.isConnected) return;
+            if (ticked && !opened) return;
             event.preventDefault();
-            moveButton.current.focus();
+            if (ticked) moveButton.current?.focus();
+            else focusList();
           }}
         >
           {pending && (
@@ -219,10 +209,10 @@ export function ProductsTable({ products, categories, lowStockThreshold, timeZon
               <AlertDialogHeader>
                 <AlertDialogTitle>
                   {pending.action === "archive"
-                    ? `Archive ${plural(eligible.length, "product", "products")}?`
+                    ? `Archive ${plural(eligible.length, "product")}?`
                     : pending.action === "end_deal"
-                      ? `End the deal on ${plural(eligible.length, "product", "products")}?`
-                      : `Move ${plural(eligible.length, "product", "products")} to ${pending.category.name}?`}
+                      ? `End the deal on ${plural(eligible.length, "product")}?`
+                      : `Move ${plural(eligible.length, "product")} to ${pending.category.name}?`}
                 </AlertDialogTitle>
                 <AlertDialogDescription asChild>
                   <div className="grid gap-2">
@@ -256,6 +246,6 @@ export function ProductsTable({ products, categories, lowStockThreshold, timeZon
           )}
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

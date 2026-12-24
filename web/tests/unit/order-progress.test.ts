@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OrderStatus } from "@/lib/api/types";
-import { orderProgress } from "@/lib/order-progress";
+import { orderHeadline, orderProgress } from "@/lib/order-progress";
 
 const step = (status: OrderStatus, changedAtUtc: string) => ({ status, changedAtUtc, note: null });
 
@@ -54,5 +54,25 @@ describe("orderProgress", () => {
 
     expect(steps.map((s) => s.label)).toEqual(["Placed", "Shipped", "Delivered", "Refunded"]);
     expect(steps.at(-1)?.state).toBe("ended");
+  });
+});
+
+describe("orderHeadline", () => {
+  // A Monday
+  const today = "2026-12-21";
+
+  it.each([
+    ["2026-12-24", "On its way,\nhere by Thursday"],
+    ["2026-12-28", "On its way,\nhere by Dec 28"],
+    ["2026-12-21", "On its way,\nhere today"],
+    ["2026-12-20", "On its way"],
+    [null, "On its way"],
+  ])("with %s entered by the store reads %j", (estimatedDeliveryDate, headline) => {
+    expect(orderHeadline({ status: "shipped", timeline: [], estimatedDeliveryDate }, "UTC", today)).toBe(headline);
+  });
+
+  it("says when it arrived, on the store's calendar", () => {
+    const timeline = [step("delivered", "2026-12-20T03:30:00Z")];
+    expect(orderHeadline({ status: "delivered", timeline, estimatedDeliveryDate: "2026-12-30" }, "America/New_York", today)).toBe("Delivered on Dec 19");
   });
 });

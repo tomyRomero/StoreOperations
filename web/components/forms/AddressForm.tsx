@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import * as z from "zod";
+import * as z from "@/lib/validation/zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel } from "../ui/form";
 import { Button } from "../ui/button";
@@ -56,22 +56,22 @@ export function AddressForm({ address, onSaved, onCancel, submitLabel = "Save ad
     const { data, error } = address
       ? await api.PUT("/api/account/addresses/{id}", { params: { path: { id: address.id } }, body })
       : await api.POST("/api/account/addresses", { body: { ...body, isDefault } });
-    setSaving(false);
 
     if (!data) {
-      for (const [field, message] of Object.entries(fieldErrors(error))) {
-        if (field in values) form.setError(field as keyof Values, { message });
-      }
+      setSaving(false);
+      const errors = Object.entries(fieldErrors(error)).filter(([field]) => field in values);
+      errors.forEach(([field, message], index) => form.setError(field as keyof Values, { message }, { shouldFocus: index === 0 }));
       toast({ title: "Couldn't save the address", description: problemMessage(error), variant: "destructive" });
       return;
     }
 
+    // Still busy: what comes next takes the form's place
     onSaved(data);
   };
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4" noValidate>
+      <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4" noValidate>
         <AddressFields />
         {!address && (
           <FormField
@@ -88,11 +88,11 @@ export function AddressForm({ address, onSaved, onCancel, submitLabel = "Save ad
           />
         )}
         <div className="flex flex-wrap gap-2.5 max-sm:grid">
-          <Button type="submit" size="lg" loading={saving} className="rounded-full px-7">
+          <Button type="submit" size="pill" loading={saving}>
             {submitLabel}
           </Button>
           {onCancel && (
-            <Button type="button" size="lg" variant="ghost" className="border border-foreground/16 px-6" onClick={onCancel}>
+            <Button type="button" size="pill" variant="glass" onClick={onCancel}>
               Cancel
             </Button>
           )}

@@ -17,12 +17,14 @@ public class AdminCategoriesTests(ApiFixture api) : IClassFixture<ApiFixture>
         var admin = await api.CreateAdminClientAsync();
         var imageKey = await api.UploadImageAsync(admin);
 
-        var response = await admin.PostAsJsonAsync("/api/admin/categories", new { name = "Pastels", imageKey }, Ct);
+        var response = await admin.PostAsJsonAsync("/api/admin/categories",
+            new { name = "Pastels", imageKey, facts = new[] { "Texture", "Contents" } }, Ct);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var category = await BodyOf(response);
         Assert.Equal("Pastels", category.GetProperty("name").GetString());
         Assert.Equal($"/api/images/{imageKey}", category.GetProperty("imageUrl").GetString());
+        Assert.Equal(["Texture", "Contents"], FactsOf(category));
         Assert.Equal(0, category.GetProperty("productCount").GetInt32());
         Assert.True(category.GetProperty("canDelete").GetBoolean());
         Assert.Equal($"/api/admin/categories/{category.GetProperty("id").GetInt32()}", response.Headers.Location?.AbsolutePath);
@@ -38,7 +40,8 @@ public class AdminCategoriesTests(ApiFixture api) : IClassFixture<ApiFixture>
         var adminId = (await admin.GetFromJsonAsync<JsonElement>("/api/auth/me", Ct)).GetProperty("id").GetInt32();
         var id = await CreateAsync(admin, "Charcoal");
 
-        await admin.PutAsJsonAsync($"/api/admin/categories/{id}", new { name = "Charcoal & Graphite", imageKey = await api.UploadImageAsync(admin) }, Ct);
+        await admin.PutAsJsonAsync($"/api/admin/categories/{id}",
+            new { name = "Charcoal & Graphite", imageKey = await api.UploadImageAsync(admin), rowVersion = await VersionOfAsync(admin, id) }, Ct);
         await admin.DeleteAsync($"/api/admin/categories/{id}", Ct);
 
         await using var db = api.CreateContext();
@@ -79,18 +82,93 @@ public class AdminCategoriesTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.True((await BodyOf(response)).GetProperty("errors").TryGetProperty("imageKey", out _));
     }
 
+    [Theory]
+    [InlineData("material")]
+    [InlineData("Size: waist")]
+    public async Task A_fact_listed_twice_or_with_a_colon_in_it_is_refused(string second)
+    {
+        var admin = await api.CreateAdminClientAsync();
+
+        var response = await admin.PostAsJsonAsync("/api/admin/categories",
+            new { name = "Aprons", imageKey = await api.UploadImageAsync(admin), facts = new[] { "Material", second } }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await BodyOf(response)).GetProperty("errors").TryGetProperty("facts[1]", out _));
+    }
+
+    [Fact]
+    public async Task The_store_counts_the_products_behind_each_filter_of_a_category()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var id = await CreateAsync(admin, "Knitwear", "Material", "Fit", "Length", "Care");
+        await using (var db = api.CreateContext())
+        {
+            db.Products.AddRange(
+                Knitwear(["S", "M"], ("Fit", "Loose"), ("Material", "Wool"), ("Length", "28 in"), ("Season", "Winter")),
+                Knitwear(["M", "L"], ("Fit", "Loose"), ("Material", "Cotton"), ("Length", "9.5 in")));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        var store = api.Factory.CreateClient();
+        var knitwear = await store.GetFromJsonAsync<JsonElement>($"/api/products/filters?categoryId={id}", Ct);
+        var everything = await store.GetFromJsonAsync<JsonElement>("/api/products/filters", Ct);
+
+        // Sizes in the products' order and facts in the category's, without one it doesn't ask for or nobody filled in
+        Assert.Equal(["Size: S 1, M 2, L 1"], Told(knitwear, "options"));
+        Assert.Equal(["Material: Cotton 1, Wool 1", "Fit: Loose 2", "Length: 9.5 in 1, 28 in 1"], Told(knitwear, "facts"));
+        Assert.Empty(Told(everything, "facts"));
+
+        Product Knitwear(string[] sizes, params (string Name, string Value)[] facts) => new()
+        {
+            CategoryId = id,
+            Name = $"Sweater {Guid.NewGuid():N}",
+            Description = "Knitted for a test.",
+            Variants = [new ProductVariant { PriceCents = 4000 }],
+            Options = [new ProductOption { Name = "Size", Values = sizes.Select((s, i) => new ProductOptionValue { Name = s, Position = i }).ToList() }],
+            Facts = facts.Select((f, i) => new ProductFact { Name = f.Name, Value = f.Value, Position = i }).ToList(),
+        };
+
+        static IEnumerable<string> Told(JsonElement filters, string kind) => filters.GetProperty(kind).EnumerateArray()
+            .Select(f => $"{f.GetProperty("name").GetString()}: " + string.Join(", ", f.GetProperty("values").EnumerateArray()
+                .Select(v => $"{v.GetProperty("name").GetString()} {v.GetProperty("count").GetInt32()}")));
+    }
+
     [Fact]
     public async Task Admins_can_rename_a_category_and_keep_its_image()
     {
         var admin = await api.CreateAdminClientAsync();
         var imageKey = await api.UploadImageAsync(admin);
-        var created = await BodyOf(await admin.PostAsJsonAsync("/api/admin/categories", new { name = "Easels", imageKey }, Ct));
+        var created = await BodyOf(await admin.PostAsJsonAsync("/api/admin/categories",
+            new { name = "Easels", imageKey, facts = new[] { "Material", "Height", "Folds" } }, Ct));
         var id = created.GetProperty("id").GetInt32();
 
-        var response = await admin.PutAsJsonAsync($"/api/admin/categories/{id}", new { name = "Easels & Stands", imageKey }, Ct);
+        var response = await admin.PutAsJsonAsync($"/api/admin/categories/{id}",
+            new { name = "Easels & Stands", imageKey, facts = new[] { "Folds", "material" }, rowVersion = created.GetProperty("rowVersion") }, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Easels & Stands", (await BodyOf(response)).GetProperty("name").GetString());
+        var renamed = await BodyOf(response);
+        Assert.Equal("Easels & Stands", renamed.GetProperty("name").GetString());
+        Assert.Equal(["Folds", "material"], FactsOf(renamed));
+    }
+
+    [Fact]
+    public async Task An_edit_from_an_older_copy_is_refused_and_changes_nothing()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var imageKey = await api.UploadImageAsync(admin);
+        var id = await CreateAsync(admin, "Canvas", "Weave");
+        var rowVersion = await VersionOfAsync(admin, id);
+
+        // The first changes only the facts, which are rows of their own
+        var first = await admin.PutAsJsonAsync($"/api/admin/categories/{id}", new { name = "Canvas", imageKey, facts = new[] { "Weight" }, rowVersion }, Ct);
+        var second = await admin.PutAsJsonAsync($"/api/admin/categories/{id}", new { name = "Linen", imageKey, facts = new[] { "Weave" }, rowVersion }, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal("EDIT_CONFLICT", (await BodyOf(second)).GetProperty("code").GetString());
+        var kept = await admin.GetFromJsonAsync<JsonElement>($"/api/admin/categories/{id}", Ct);
+        Assert.Equal("Canvas", kept.GetProperty("name").GetString());
+        Assert.Equal(["Weight"], FactsOf(kept));
     }
 
     [Fact]
@@ -107,9 +185,7 @@ public class AdminCategoriesTests(ApiFixture api) : IClassFixture<ApiFixture>
                 CategoryId = inUse,
                 Name = $"Old varnish {Guid.NewGuid():N}",
                 Description = "Retired.",
-                PriceCents = 500,
-                Stock = 0,
-                ImageKey = "seed/products/oilpaint.jpg",
+                Variants = [new ProductVariant { PriceCents = 500 }],
                 ArchivedAtUtc = DateTime.UtcNow,
             });
             await db.SaveChangesAsync(Ct);
@@ -131,16 +207,21 @@ public class AdminCategoriesTests(ApiFixture api) : IClassFixture<ApiFixture>
         var imageKey = await api.UploadImageAsync(admin);
 
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/api/admin/categories/999999", Ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync("/api/admin/categories/999999", new { name = "Nothing", imageKey }, Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync("/api/admin/categories/999999", new { name = "Nothing", imageKey, rowVersion = new byte[8] }, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync("/api/admin/categories/999999", Ct)).StatusCode);
     }
 
-    private async Task<int> CreateAsync(HttpClient admin, string name)
+    private async Task<int> CreateAsync(HttpClient admin, string name, params string[] facts)
     {
-        var response = await admin.PostAsJsonAsync("/api/admin/categories", new { name, imageKey = await api.UploadImageAsync(admin) }, Ct);
+        var response = await admin.PostAsJsonAsync("/api/admin/categories", new { name, imageKey = await api.UploadImageAsync(admin), facts }, Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await BodyOf(response)).GetProperty("id").GetInt32();
     }
+
+    private static async Task<string?> VersionOfAsync(HttpClient admin, int id) =>
+        (await admin.GetFromJsonAsync<JsonElement>($"/api/admin/categories/{id}", Ct)).GetProperty("rowVersion").GetString();
+
+    private static IEnumerable<string?> FactsOf(JsonElement category) => category.GetProperty("facts").EnumerateArray().Select(f => f.GetString());
 
     private static Task<JsonElement> BodyOf(HttpResponseMessage response) => response.Content.ReadFromJsonAsync<JsonElement>(Ct);
 }

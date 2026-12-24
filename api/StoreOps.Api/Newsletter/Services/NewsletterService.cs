@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using StoreOps.Api.Common;
 using StoreOps.Api.Data;
@@ -12,6 +13,9 @@ public static class NewsletterErrors
 {
     public static readonly ApiError NoSubscribers = new(StatusCodes.Status409Conflict, "NO_SUBSCRIBERS",
         "No one has subscribed yet, so there's no one to send it to.");
+
+    public static readonly ApiError AlreadySent = new(StatusCodes.Status409Conflict, "NEWSLETTER_ALREADY_SENT",
+        "This newsletter was already sent. Change its subject or message to send a new one.");
 }
 
 // The newsletter list and sending to it. Leaving deletes the subscriber's row, so no address is kept
@@ -122,10 +126,19 @@ public sealed class NewsletterService(AppDbContext db, StoreEmails emails, TimeP
             return (null, NewsletterErrors.NoSubscribers);
 
         var subject = SingleLine(request.Subject);
-        var queued = await emails.AddNewsletterAsync(subject, request.Body, recipients, ct);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{subject}\n{request.Body}")));
+        var queued = await emails.AddNewsletterAsync(subject, request.Body, recipients, hash, ct);
         db.ActivityLog.Add(Activity.Entry(
             ActivityAction.NewsletterSent, ActivityEntity.NewsletterSubscriber, null, adminId, new { subject, recipients = queued }, clock));
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (error.IsUniqueViolation())
+        {
+            // Sent before, maybe a moment ago with an answer that got lost
+            return (null, NewsletterErrors.AlreadySent);
+        }
 
         return (new NewsletterQueuedResponse(queued), null);
     }
@@ -135,7 +148,7 @@ public sealed class NewsletterService(AppDbContext db, StoreEmails emails, TimeP
     {
         var adminEmail = await db.Users.Where(u => u.Id == adminId).Select(u => u.Email!).SingleAsync(ct);
         var queued = await emails.AddNewsletterAsync(
-            $"[Test] {SingleLine(request.Subject)}", request.Body, [(adminEmail, "test")], ct);
+            $"[Test] {SingleLine(request.Subject)}", request.Body, [(adminEmail, "test")], hash: null, ct);
         await db.SaveChangesAsync(ct);
         return new NewsletterQueuedResponse(queued);
     }

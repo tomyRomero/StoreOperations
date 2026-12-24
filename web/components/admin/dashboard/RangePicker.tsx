@@ -1,43 +1,32 @@
 "use client";
 
-import { useTransition } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useLinkStatus } from "next/link";
 import { dashboardRanges, type DashboardRange } from "@/lib/dashboard";
 import { cn } from "@/lib/utils";
 
-const href = (days: DashboardRange) => (days === 30 ? "/admin" : `/admin?days=${days}`);
-
-// While the next period loads, the current figures stay in place, dimmed, instead of flashing skeletons
-export function RangePicker({ days, children }: { days: DashboardRange; children: React.ReactNode }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-
+// The period the figures and the chart cover. Each is its own address; 30 days is the page itself.
+export function RangePicker({ days, className }: { days: DashboardRange; className?: string }) {
   return (
-    <div className="grid gap-6">
-      <nav aria-label="Period" className="flex w-fit rounded-xl border bg-card p-1">
-        {dashboardRanges.map((range) => (
-          <Link
-            key={range}
-            href={href(range)}
-            aria-current={range === days ? "page" : undefined}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-              event.preventDefault();
-              startTransition(() => router.push(href(range), { scroll: false }));
-            }}
-            className={cn(
-              "rounded-sm px-3 py-1.5 text-sm font-semibold transition-colors",
-              range === days ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            Last {range} days
-          </Link>
-        ))}
-      </nav>
-      <div aria-busy={pending} className={cn("grid gap-6 transition-opacity", pending && "opacity-60")}>
-        {children}
-      </div>
-    </div>
+    <nav aria-label="Period" className={cn("flex rounded-[9px] bg-muted p-0.75", className)}>
+      {dashboardRanges.map((range) => (
+        <Link
+          key={range}
+          href={range === 30 ? "/admin" : `/admin?days=${range}`}
+          scroll={false}
+          aria-current={range === days ? "page" : undefined}
+          className={cn(
+            "grid h-8 place-items-center rounded-[7px] px-3.25 text-[14.5px] font-medium transition-colors phone:h-10 phone:flex-1",
+            range === days ? "bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.14)] dark:bg-chip" : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          <Days range={range} />
+        </Link>
+      ))}
+    </nav>
   );
+}
+
+// The figures on screen stay until the next ones are here; the period they come for pulses meanwhile
+function Days({ range }: { range: DashboardRange }) {
+  return <span className={cn(useLinkStatus().pending && "animate-pulse text-foreground")}>{range} days</span>;
 }

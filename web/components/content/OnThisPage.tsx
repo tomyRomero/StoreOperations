@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
 
 // The reading pages' contents, beside the text on large screens. It marks the section being read: the
 // topmost one in the band a fifth of the way down the window, or the one just picked here (the last
@@ -26,8 +25,8 @@ export function OnThisPage({ sections }: { sections: { id: string; title: string
   }, [ids]);
 
   return (
-    <nav aria-labelledby="on-this-page" className="grid gap-0.5 self-start border-l border-foreground/10 pl-3.5 max-lg:hidden lg:sticky lg:top-28">
-      <h2 id="on-this-page" className="mb-2 font-mono text-xs font-medium uppercase tracking-[0.08em] text-faint">
+    <nav aria-labelledby="on-this-page" className="grid gap-0.5 self-start text-[15px] max-lg:hidden lg:sticky lg:top-28">
+      <h2 id="on-this-page" className="mb-1.5 font-sans font-medium">
         On this page
       </h2>
       {sections.map(({ id, title }) => (
@@ -36,9 +35,8 @@ export function OnThisPage({ sections }: { sections: { id: string; title: string
           href={`#${id}`}
           aria-current={current === id ? "true" : undefined}
           onClick={() => setCurrent(id)}
-          className={cn("relative py-1.5 text-[15px] transition-colors", current === id ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground")}
+          className="py-1.5 text-muted-foreground transition-colors hover:text-foreground aria-[current]:text-foreground aria-[current]:underline aria-[current]:underline-offset-4"
         >
-          <span aria-hidden className={cn("absolute -left-[15px] inset-y-1.5 w-0.5 rounded-full", current === id ? "bg-accent" : "bg-transparent")} />
           {title}
         </a>
       ))}

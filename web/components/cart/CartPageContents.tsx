@@ -1,14 +1,16 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
-import { ArrowLeft, Store } from "lucide-react";
-import { EmptyState } from "@/components/shared/EmptyState";
+import { ErrorState } from "@/components/shared/ErrorState";
+import { Message } from "@/components/shared/Message";
+import { StoreLink } from "@/components/shared/StoreLink";
+import { useStoreBrand } from "@/components/StoreBrandProvider";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import type { Category } from "@/lib/api/types";
-import type { ShippingSettings } from "@/lib/cart";
-import { CartLineItem } from "./CartLineItem";
+import { countOfItems, type ShippingSettings } from "@/lib/cart";
+import { CartLines } from "./CartLines";
 import { useCart } from "./CartProvider";
+import { bagColumns, CartSkeleton } from "./CartSkeleton";
 import { CartSummary } from "./CartSummary";
 import { EmptyCart } from "./EmptyCart";
 import { FreeShippingMeter } from "./FreeShippingMeter";
@@ -17,76 +19,64 @@ import { ShippingNudges } from "./ShippingNudges";
 
 type Props = {
   shipping: ShippingSettings;
-  categories: Category[];
   lowStockThreshold: number;
   guestCheckout: boolean;
 };
 
 // The bag as a page, for links to /cart and for coming back after sign-in
-export function CartPageContents({ shipping, categories, lowStockThreshold, guestCheckout }: Props) {
-  const { canShop, cart, itemCount } = useCart();
+export function CartPageContents({ shipping, lowStockThreshold, guestCheckout }: Props) {
+  const { isDemo } = useStoreBrand();
+  const { canShop, cart, itemCount, loadFailed, refresh, closeCart } = useCart();
+
+  // A line removed or put back here is old news once the shopper leaves
+  useEffect(() => closeCart, [closeCart]);
+
+  if (!canShop) {
+    return (
+      <Message
+        heading="h1"
+        title="Admin accounts don't shop"
+        action={
+          <Button asChild size="pill">
+            {isDemo ? <StoreLink>Open the store</StoreLink> : <Link href="/admin">Go to the console</Link>}
+          </Button>
+        }
+      >
+        {isDemo ? "Open the store without the admin account to try checkout." : "To try checkout, open the store in a private window and shop as a guest."}
+      </Message>
+    );
+  }
 
   return (
     <>
-      <div className="relative mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-8">
-        <div className="flex items-baseline gap-4">
-          <h1 className="text-[44px] font-semibold leading-none tracking-[-0.05em] lg:text-[64px]">Your bag</h1>
-          {itemCount > 0 && <span className="font-mono text-[15px] text-muted-foreground">{itemCount === 1 ? "1 item" : `${itemCount} items`}</span>}
-        </div>
-        <Link href="/products" className="inline-flex items-center gap-1.5 text-[15px] text-ink-2 hover:text-foreground">
-          <ArrowLeft className="size-4" aria-hidden />
-          Keep shopping
-        </Link>
-      </div>
-
-      {!canShop ? (
-        <EmptyState
-          icon={Store}
-          title="Admin accounts don't shop"
-          action={
-            <Button asChild className="rounded-full">
-              <Link href="/admin">Go to the console</Link>
-            </Button>
-          }
-        >
-          To try checkout, open the store in a private window and shop as a guest.
-        </EmptyState>
+      <h1 className="mb-6 text-h1 lg:mb-8">Your bag</h1>
+      {!cart && loadFailed ? (
+        <ErrorState title="We couldn't load your bag" onRetry={() => void refresh()} />
       ) : !cart ? (
-        <div className="grid gap-3" role="status" aria-busy="true" aria-label="Loading your bag">
-          <Skeleton className="h-44 w-full rounded-[24px]" />
-          <Skeleton className="h-44 w-full rounded-[24px]" />
-        </div>
+        <CartSkeleton />
       ) : cart.lines.length === 0 ? (
-        <div className="grid gap-4 rounded-[28px] border bg-card">
+        <>
           <RemovedNotice />
-          <EmptyCart categories={categories} />
-        </div>
+          <EmptyCart />
+        </>
       ) : (
         <>
-          <div className="relative grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_420px]">
-            <section aria-labelledby="bag-items-heading" className="grid gap-3">
+          <div className={bagColumns}>
+            <section aria-labelledby="bag-items-heading">
               <h2 id="bag-items-heading" className="sr-only">
                 Items
               </h2>
-              <FreeShippingMeter settings={shipping} truck />
-              <RemovedNotice />
-              <ul className="grid gap-3">
-                {cart.lines.map((line) => (
-                  <CartLineItem key={line.productId} line={line} variant="page" />
-                ))}
-              </ul>
+              <FreeShippingMeter subtotalCents={cart.subtotalCents} settings={shipping} />
+              <CartLines lines={cart.lines} size="lg" />
             </section>
-            <section
-              aria-labelledby="bag-summary-heading"
-              className="rounded-[28px] border bg-linear-to-b from-foreground/[0.045] to-foreground/[0.015] p-7 lg:sticky lg:top-[100px]"
-            >
-              <h2 id="bag-summary-heading" className="mb-4.5 font-sans text-xl font-semibold tracking-[-0.02em]">
-                Summary
+            <section aria-labelledby="bag-summary-heading" className="grid gap-4 rounded-card border bg-card p-5 lg:sticky lg:top-24 lg:p-6.5">
+              <h2 id="bag-summary-heading" className="text-h3">
+                {countOfItems(itemCount)}
               </h2>
-              <CartSummary cart={cart} shipping={shipping} guestCheckout={guestCheckout} variant="page" />
+              <CartSummary cart={cart} shipping={shipping} guestCheckout={guestCheckout} />
             </section>
           </div>
-          <ShippingNudges shipping={shipping} variant="page" lowStockThreshold={lowStockThreshold} />
+          <ShippingNudges shipping={shipping} lowStockThreshold={lowStockThreshold} />
         </>
       )}
     </>

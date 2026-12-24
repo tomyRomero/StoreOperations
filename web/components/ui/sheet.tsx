@@ -74,7 +74,7 @@ function SheetContent({
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("grid gap-1 border-b px-5 py-4 pr-14", className)} {...props} />;
+  return <div className={cn("grid min-h-18 content-center gap-1 border-b py-3 pl-5 pr-18", className)} {...props} />;
 }
 
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {

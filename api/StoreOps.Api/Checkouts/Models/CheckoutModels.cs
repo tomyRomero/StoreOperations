@@ -26,7 +26,9 @@ public sealed record GuestCheckoutRequest
     public List<CartLineRequest> Items { get; init; } = [];
 }
 
-public sealed record CheckoutLineResponse(int ProductId, string Name, int UnitPriceCents, int Quantity, int LineTotalCents, string ImageUrl);
+public sealed record CheckoutLineResponse(
+    int VariantId, int ProductId, string Name, string VariantName, int UnitPriceCents, int Quantity, int LineTotalCents,
+    string ImageUrl, string? Light, bool IsCutOut);
 
 // The frozen quote the customer is about to pay. ClientSecret is for Stripe's Payment Element in the browser.
 public sealed record CheckoutResponse(
@@ -50,5 +52,6 @@ public enum PaymentResult
     Failed,
 }
 
-// OrderToken is the private link to a guest's order (/orders/{token}); customers find theirs in their account
-public sealed record CheckoutResultResponse(PaymentResult Result, string? OrderNumber, string? OrderToken);
+// OrderToken is the private link to a guest's order (/orders/{token}); customers find theirs in their account.
+// VariantIds is what the order holds, for a guest's browser to take out of its bag.
+public sealed record CheckoutResultResponse(PaymentResult Result, string? OrderNumber, string? OrderToken, IReadOnlyList<int> VariantIds);

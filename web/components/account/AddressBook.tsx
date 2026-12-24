@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { AddressForm } from "@/components/forms/AddressForm";
@@ -15,7 +16,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { toast } from "@/components/ui/use-toast";
 import { api } from "@/lib/api/browser";
 import { problemMessage } from "@/lib/api/problems";
@@ -23,13 +24,25 @@ import type { Address } from "@/lib/api/types";
 import { addressLines } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const textButton = "text-sm font-medium transition-colors disabled:opacity-50";
+const textButton = "py-1 text-[15px] font-medium underline underline-offset-3 disabled:opacity-50";
 
 export function AddressBook({ addresses }: { addresses: Address[] }) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [adding, setAdding] = useState(addresses.length === 0);
+  const addButton = useRef<HTMLButtonElement>(null);
+
+  // A form or a button that goes away hands the focus to what it was about, or to the way to add another
+  const focusCard = (id: number) => document.getElementById(`address-${id}`)?.focus();
+  const closeEditing = (id: number) => {
+    setEditingId(null);
+    focusCard(id);
+  };
+  const closeAdding = () => {
+    flushSync(() => setAdding(false));
+    addButton.current?.focus();
+  };
 
   const run = async (id: number, action: () => Promise<{ error?: unknown; response: Response }>, done: string) => {
     setBusyId(id);
@@ -44,15 +57,17 @@ export function AddressBook({ addresses }: { addresses: Address[] }) {
     router.refresh();
   };
 
-  const remove = (address: Address) =>
-    run(address.id, () => api.DELETE("/api/account/addresses/{id}", { params: { path: { id: address.id } } }), "Address deleted");
+  const remove = async (address: Address) => {
+    await run(address.id, () => api.DELETE("/api/account/addresses/{id}", { params: { path: { id: address.id } } }), "Address deleted");
+    addButton.current?.focus();
+  };
 
-  const makeDefault = (address: Address) =>
-    run(address.id, () => api.POST("/api/account/addresses/{id}/default", { params: { path: { id: address.id } } }), "Default address updated");
+  const makeDefault = async (address: Address) => {
+    await run(address.id, () => api.POST("/api/account/addresses/{id}/default", { params: { path: { id: address.id } } }), "Default address updated");
+    focusCard(address.id);
+  };
 
   const saved = (done: string) => {
-    setEditingId(null);
-    setAdding(false);
     toast({ variant: "success", title: done });
     router.refresh();
   };
@@ -60,54 +75,48 @@ export function AddressBook({ addresses }: { addresses: Address[] }) {
   const ordered = [...addresses].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
 
   return (
-    <div className="grid gap-4">
+    <div className="grid justify-items-start gap-6">
       {ordered.length > 0 && (
-        <ul className="grid gap-3.5 md:grid-cols-2">
+        <ul className="grid w-full gap-4 md:grid-cols-2">
           {ordered.map((address) => (
-            <li key={address.id} className={cn("grid content-start gap-3.5 rounded-[24px] border bg-card p-6", editingId === address.id && "md:col-span-2")}>
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="truncate font-sans text-[17px] font-semibold">{address.recipientName}</h2>
-                {address.isDefault && <span className="shrink-0 rounded-full bg-accent-subtle px-2.5 py-1 font-mono text-xs font-medium text-accent-ink">Default</span>}
+            <li key={address.id} id={`address-${address.id}`} tabIndex={-1} className={cn("flex flex-col gap-3 rounded-card border bg-card p-5.5 lg:p-6.5", editingId === address.id && "md:col-span-2")}>
+              <div className="flex items-baseline justify-between gap-4">
+                <h2 className="min-w-0 font-sans font-medium [overflow-wrap:anywhere]">{address.recipientName}</h2>
+                {address.isDefault && <span className="shrink-0 text-[15px] text-muted-foreground">Default</span>}
               </div>
 
               {editingId === address.id ? (
-                <AddressForm address={address} submitLabel="Save changes" autoFocus onSaved={() => saved("Address updated")} onCancel={() => setEditingId(null)} />
+                <AddressForm address={address} submitLabel="Save changes" autoFocus onSaved={() => { closeEditing(address.id); saved("Address updated"); }} onCancel={() => closeEditing(address.id)} />
               ) : (
                 <>
-                  <p className="text-[15px] leading-relaxed text-ink-2">
-                    {addressLines(address).map((line) => (
-                      <span key={line} className="block">
-                        {line}
-                      </span>
-                    ))}
-                  </p>
-                  <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-foreground/8 pt-3.5">
+                  <p className="-mt-2 whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">{addressLines(address).join("\n")}</p>
+                  <div className="mt-auto flex flex-wrap gap-x-5 gap-y-1">
                     {!address.isDefault && (
-                      <button type="button" disabled={busyId !== null} onClick={() => void makeDefault(address)} className={cn(textButton, "font-semibold text-accent hover:underline")}>
+                      <button type="button" disabled={busyId !== null} onClick={() => void makeDefault(address)} className={textButton}>
                         {busyId === address.id ? "Saving…" : "Make default"}
                         <span className="sr-only"> for {address.recipientName}</span>
                       </button>
                     )}
-                    <button type="button" disabled={busyId !== null} onClick={() => setEditingId(address.id)} className={cn(textButton, "text-ink-2 hover:text-foreground")}>
+                    <button type="button" disabled={busyId !== null} onClick={() => setEditingId(address.id)} className={textButton}>
                       Edit<span className="sr-only"> the address for {address.recipientName}</span>
                     </button>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <button type="button" disabled={busyId !== null} className={cn(textButton, "text-muted-foreground hover:text-destructive")}>
+                        <button type="button" disabled={busyId !== null} className={cn(textButton, "text-muted-foreground hover:text-foreground")}>
                           Remove<span className="sr-only"> the address for {address.recipientName}</span>
                         </button>
                       </AlertDialogTrigger>
-                      <AlertDialogContent>
+                      <AlertDialogContent className="rounded-card">
                         <AlertDialogHeader>
                           <AlertDialogTitle>Remove this address?</AlertDialogTitle>
-                          <AlertDialogDescription>
+                          <AlertDialogDescription className="text-base">
                             {address.recipientName}, {address.line1}, {address.city}. Past orders keep the address they shipped to.
-                            {address.isDefault && " Your newest other address becomes the default."}
+                            {address.isDefault && ordered.length > 1 && " Your newest other address becomes the default."}
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                          <AlertDialogCancel>Keep it</AlertDialogCancel>
-                          <AlertDialogAction className={buttonVariants({ variant: "destructive" })} onClick={() => void remove(address)}>
+                          <AlertDialogCancel className={buttonVariants({ variant: "glass", size: "pill", className: "border-border" })}>Keep it</AlertDialogCancel>
+                          <AlertDialogAction className={buttonVariants({ variant: "destructive", size: "pill" })} onClick={() => void remove(address)}>
                             Remove address
                           </AlertDialogAction>
                         </AlertDialogFooter>
@@ -122,25 +131,22 @@ export function AddressBook({ addresses }: { addresses: Address[] }) {
       )}
 
       {adding ? (
-        <section aria-labelledby="new-address-heading" className="grid gap-5 rounded-[28px] border bg-card p-6 sm:p-7">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 id="new-address-heading" className="font-sans text-xl font-semibold tracking-[-0.02em]">
+        <section aria-labelledby="new-address-heading" className="grid w-full max-w-160 gap-5">
+          <div className="grid gap-1.5">
+            <h2 id="new-address-heading" className="text-2xl font-semibold tracking-[-0.03em]">
               Add an address
             </h2>
-            <p className="text-[13px] text-faint">We ship within the United States</p>
+            <p className="text-[15px] text-muted-foreground">
+              We ship within the United States.{ordered.length === 0 && " With one saved, checkout skips straight to payment."}
+            </p>
           </div>
-          {ordered.length === 0 && <p className="text-muted-foreground">Save one now and checkout skips straight to payment.</p>}
-          <AddressForm autoFocus={ordered.length > 0} onSaved={() => saved("Address saved")} onCancel={ordered.length > 0 ? () => setAdding(false) : undefined} />
+          <AddressForm autoFocus={ordered.length > 0} onSaved={() => { closeAdding(); saved("Address saved"); }} onCancel={ordered.length > 0 ? closeAdding : undefined} />
         </section>
       ) : (
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="flex h-14 w-full items-center justify-center gap-2 rounded-[18px] border border-dashed border-foreground/20 text-[15px] font-medium text-ink-2 transition-colors hover:border-foreground/40 hover:text-foreground"
-        >
-          <Plus className="size-4" aria-hidden />
+        <Button ref={addButton} variant="glass" size="pill" onClick={() => setAdding(true)}>
+          <Plus aria-hidden />
           Add an address
-        </button>
+        </Button>
       )}
     </div>
   );
