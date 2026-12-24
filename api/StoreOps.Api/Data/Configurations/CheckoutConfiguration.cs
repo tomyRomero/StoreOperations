@@ -50,11 +50,11 @@ public class CheckoutLineConfiguration : IEntityTypeConfiguration<CheckoutLine>
 {
     public void Configure(EntityTypeBuilder<CheckoutLine> line)
     {
-        line.HasKey(l => new { l.CheckoutId, l.ProductId });
+        line.HasKey(l => new { l.CheckoutId, l.VariantId });
         line.MapLineSnapshot();
 
         // Restrict: a quote that carries money must never silently lose a line
-        line.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+        line.HasOne(l => l.Variant).WithMany().HasForeignKey(l => l.VariantId).OnDelete(DeleteBehavior.Restrict);
 
         line.ToTable(t => t.HasLineChecks("CheckoutLines"));
     }
@@ -66,6 +66,7 @@ internal static class LineMapping
     public static void MapLineSnapshot<TLine>(this EntityTypeBuilder<TLine> line) where TLine : class
     {
         line.Property<string>("ProductName").HasMaxLength(120);
+        line.Property<string>("VariantName").HasMaxLength(ProductVariantConfiguration.NameLength);
         line.Property<string>("ImageKey").HasMaxLength(300).IsUnicode(false);
         // Calculated and stored by the database, so it can never drift from price x quantity
         line.Property<int>("LineTotalCents").HasComputedColumnSql("[UnitPriceCents] * [Quantity]", stored: true);

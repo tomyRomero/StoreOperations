@@ -13,6 +13,7 @@ using StoreOps.Api.Contact.Services;
 using StoreOps.Api.Customers.Services;
 using StoreOps.Api.Dashboard.Services;
 using StoreOps.Api.Data;
+using StoreOps.Api.Demo;
 using StoreOps.Api.Emails;
 using StoreOps.Api.Images;
 using StoreOps.Api.Newsletter.Services;
@@ -21,9 +22,16 @@ using StoreOps.Api.Payments;
 using StoreOps.Api.Settings.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+var demo = DemoMode.From(builder.Configuration);
+builder.Services.AddSingleton(demo);
 
 // Every error, expected or not, is returned as RFC 9457 problem details (application/problem+json)
 builder.Services.AddProblemDetails();
+
+// A visitor who leaves a page cancels its queries, and SQL Server reports that as a failure of its own. A write that
+// fails is always logged: Stripe's webhook, for one, hangs up when it has waited long enough.
+builder.Services.AddExceptionHandler(options => options.SuppressDiagnosticsCallback = context =>
+    HttpMethods.IsGet(context.HttpContext.Request.Method) && context.HttpContext.RequestAborted.IsCancellationRequested);
 
 // The contract the web app generates its TypeScript types from. The same wherever it's served (no
 // server address in it), so the copy committed in web/lib/api can be compared with it in a test.
@@ -77,6 +85,9 @@ builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 builder.Services.AddImageStorage();
 builder.Services.AddPayments();
 builder.Services.AddEmails();
+// The demo's emails wait in the outbox until its next reset
+if (demo.IsOn)
+    builder.Services.Configure<EmailOptions>(options => options.SendInBackground = false);
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<CategoryAdminService>();
 builder.Services.AddScoped<ProductAdminService>();
@@ -92,6 +103,8 @@ builder.Services.AddScoped<ContactService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<CheckoutService>();
 builder.Services.AddScoped<OrderPlacement>();
+builder.Services.AddScoped<OrderPayments>();
+builder.Services.AddHostedService<CleanupWorker>();
 
 builder.Services.AddEdgeSecurity(builder.Configuration);
 builder.Services.AddStoreOpsAuth(builder.Configuration, builder.Environment);
@@ -109,6 +122,14 @@ if (args is ["seed"])
     return;
 }
 
+// dotnet StoreOps.Api.dll reset-demo: fill the public demo's database again, then exit
+if (args is [DemoReset.Command])
+{
+    await DemoReset.RunAsync(app.Services);
+    Console.WriteLine("The demo store is filled again.");
+    return;
+}
+
 // dotnet run --project StoreOps.Api -- make-admin someone@example.com (or remove-admin): change who is an admin, then exit
 if (args is [(AdminCommands.MakeAdmin or AdminCommands.RemoveAdmin) and var command, var email])
 {
@@ -116,19 +137,27 @@ if (args is [(AdminCommands.MakeAdmin or AdminCommands.RemoveAdmin) and var comm
     return;
 }
 
+if (app.Environment.IsProduction())
+    ProductionSettings.Check(app.Configuration, demo);
+
 // First, so everything after it sees the browser's address instead of the Next server's
 app.UseForwardedHeaders();
 
+app.UseAnswerHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 // Before authentication, so a refused request costs as little as possible
+if (demo.IsOn)
+    app.Use(DemoMode.RefuseWrites);
 app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+if (demo.IsOn)
+    DemoMode.MapAccounts(app);
 
 if (app.Environment.IsDevelopment())
 {

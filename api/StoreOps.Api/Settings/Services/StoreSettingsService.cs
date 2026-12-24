@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using StoreOps.Api.Common;
 using StoreOps.Api.Data;
+using StoreOps.Api.Demo;
 using StoreOps.Api.Domain;
 using StoreOps.Api.Images;
 using StoreOps.Api.Settings.Models;
@@ -19,11 +20,11 @@ public static class SettingsErrors
     public static readonly ApiError EditConflict = new(StatusCodes.Status409Conflict, "EDIT_CONFLICT",
         "The settings changed after you opened them. Reload to see the latest version, then make your change again.");
 
-    public static readonly ApiError LogoNotUploaded = new(StatusCodes.Status400BadRequest, "IMAGE_NOT_UPLOADED",
-        "Upload the logo first.", Field: "logoImageKey");
-
     public static readonly ApiError HomeSectionRepeated = new(StatusCodes.Status400BadRequest, "HOME_SECTION_REPEATED",
         "Each row can appear on the home page once.", Field: "homeSections");
+
+    public static ApiError ImageNotUploaded(string field) => new(StatusCodes.Status400BadRequest, "IMAGE_NOT_UPLOADED",
+        "Upload the image first.", Field: field);
 
     public static ApiError LinkNotHttps(string field) => new(StatusCodes.Status400BadRequest, "LINK_NOT_HTTPS",
         "Use the full address of the page, starting with https://", Field: field);
@@ -31,14 +32,15 @@ public static class SettingsErrors
 
 // The store's policies and storefront: one row the owner edits in the console (Store settings, and Theme
 // and brand), read by checkout, emails and the storefront
-public sealed class StoreSettingsService(AppDbContext db, ImageStorage images, TimeProvider clock)
+public sealed class StoreSettingsService(AppDbContext db, ImageStorage images, DemoMode demo, TimeProvider clock)
 {
     public async Task<PublicStoreSettingsResponse> GetPublicAsync(CancellationToken ct)
     {
         var s = await db.StoreSettings.AsNoTracking().SingleAsync(ct);
         return new PublicStoreSettingsResponse(
-            s.StoreName, s.SupportEmail, s.ShippingFlatRateCents, s.FreeShippingThresholdCents,
-            s.ReturnPolicy, s.ReturnWindowDays, s.ReturnPolicyNote, s.LowStockThreshold, s.TimeZoneId, s.GuestCheckout, ToStorefront(s));
+            s.StoreName, s.SupportEmail, s.ShippingFlatRateCents, s.FreeShippingThresholdCents, s.DispatchDays,
+            s.ReturnPolicy, s.ReturnWindowDays, s.ReturnPolicyNote, s.LowStockThreshold, s.TimeZoneId, s.GuestCheckout, ToStorefront(s),
+            demo.IsOn ? new DemoResponse(DemoMode.ShopperEmail, DemoMode.ShopperAddress) : null);
     }
 
     public async Task<StorefrontSettingsResponse> GetStorefrontAsync(CancellationToken ct) =>
@@ -62,6 +64,7 @@ public sealed class StoreSettingsService(AppDbContext db, ImageStorage images, T
         settings.SupportEmail = Blank(request.SupportEmail);
         settings.ShippingFlatRateCents = request.ShippingFlatRateCents;
         settings.FreeShippingThresholdCents = request.FreeShippingThresholdCents;
+        settings.DispatchDays = request.DispatchDays;
         settings.ReturnPolicy = request.ReturnPolicy;
         settings.ReturnWindowDays = request.ReturnPolicy == ReturnPolicy.NoReturns ? null : request.ReturnWindowDays;
         settings.ReturnPolicyNote = Blank(request.ReturnPolicyNote);
@@ -92,16 +95,24 @@ public sealed class StoreSettingsService(AppDbContext db, ImageStorage images, T
         if (await LoadForEditAsync(request.RowVersion, ct) is not { } settings)
             return (null, SettingsErrors.EditConflict);
 
-        // Only a new logo needs checking; the current one is already in use
-        var logo = Blank(request.LogoImageKey);
-        if (logo is not null && logo != settings.LogoImageKey && !(ImageKeys.IsValid(logo) && await images.ExistsAsync(logo, ct)))
-            return (null, SettingsErrors.LogoNotUploaded);
+        // Only a new picture needs checking; the current ones are already in use
+        var pictures = new (string Field, string? Key, string? Current)[]
+        {
+            ("logoImageKey", request.LogoImageKey, settings.LogoImageKey),
+            ("heroImageKey", request.HeroImageKey, settings.HeroImageKey),
+            ("heroImageDarkKey", request.HeroImageDarkKey, settings.HeroImageDarkKey),
+            ("heroTallImageKey", request.HeroTallImageKey, settings.HeroTallImageKey),
+            ("heroTallImageDarkKey", request.HeroTallImageDarkKey, settings.HeroTallImageDarkKey),
+        };
+        foreach (var (field, key, current) in pictures)
+            if (Blank(key) is { } picture && picture != current && !(ImageKeys.IsValid(picture) && await images.ExistsAsync(picture, ct)))
+                return (null, SettingsErrors.ImageNotUploaded(field));
 
         settings.StoreName = request.StoreName.Trim();
         settings.Theme = request.Theme;
         settings.Tagline = Blank(request.Tagline);
         settings.Description = Blank(request.Description);
-        settings.LogoImageKey = logo;
+        settings.LogoImageKey = Blank(request.LogoImageKey);
         settings.AccentColor = Blank(request.AccentColor)?.ToUpperInvariant();
         settings.ProductNoun = request.ProductNoun.Trim();
         settings.ProductNounPlural = request.ProductNounPlural.Trim();
@@ -109,7 +120,12 @@ public sealed class StoreSettingsService(AppDbContext db, ImageStorage images, T
         settings.HeroHighlight = Blank(request.HeroHighlight);
         settings.HeroText = Blank(request.HeroText);
         settings.HeroButtonLabel = Blank(request.HeroButtonLabel);
+        settings.HeroImageKey = Blank(request.HeroImageKey);
+        settings.HeroImageDarkKey = Blank(request.HeroImageDarkKey);
+        settings.HeroTallImageKey = Blank(request.HeroTallImageKey);
+        settings.HeroTallImageDarkKey = Blank(request.HeroTallImageDarkKey);
         settings.HomeSections = [.. request.HomeSections];
+        settings.UnderPriceCents = request.UnderPriceCents;
         settings.AboutText = Blank(request.AboutText);
         settings.ContactPhone = Blank(request.ContactPhone);
         settings.ContactAddress = Blank(request.ContactAddress);
@@ -160,17 +176,21 @@ public sealed class StoreSettingsService(AppDbContext db, ImageStorage images, T
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    private static string? UrlFor(string? imageKey) => imageKey is null ? null : ImageKeys.UrlFor(imageKey);
+
     private static StorefrontResponse ToStorefront(StoreSettings s) => new(
-        s.Theme, s.Tagline, s.Description, s.LogoImageKey is null ? null : ImageKeys.UrlFor(s.LogoImageKey), s.AccentColor,
-        s.ProductNoun, s.ProductNounPlural, s.HeroHeadline, s.HeroHighlight, s.HeroText, s.HeroButtonLabel, s.HomeSections,
-        s.AboutText, s.ContactPhone, s.ContactAddress,
+        s.Theme, s.Tagline, s.Description, UrlFor(s.LogoImageKey), s.AccentColor,
+        s.ProductNoun, s.ProductNounPlural, s.HeroHeadline, s.HeroHighlight, s.HeroText, s.HeroButtonLabel,
+        UrlFor(s.HeroImageKey), UrlFor(s.HeroImageDarkKey), UrlFor(s.HeroTallImageKey), UrlFor(s.HeroTallImageDarkKey),
+        s.HomeSections, s.UnderPriceCents, s.AboutText, s.ContactPhone, s.ContactAddress,
         new SocialLinks(s.InstagramUrl, s.TikTokUrl, s.PinterestUrl, s.YouTubeUrl, s.FacebookUrl));
 
     private static StorefrontSettingsResponse ToStorefrontSettings(StoreSettings s) =>
-        new(s.StoreName, s.LogoImageKey, ToStorefront(s), s.UpdatedAtUtc, s.RowVersion);
+        new(s.StoreName, s.LogoImageKey, s.HeroImageKey, s.HeroImageDarkKey, s.HeroTallImageKey, s.HeroTallImageDarkKey,
+            ToStorefront(s), s.UpdatedAtUtc, s.RowVersion);
 
     private static StoreSettingsResponse ToResponse(StoreSettings s) => new(
-        s.SupportEmail, s.ShippingFlatRateCents, s.FreeShippingThresholdCents, s.ReturnPolicy,
+        s.SupportEmail, s.ShippingFlatRateCents, s.FreeShippingThresholdCents, s.DispatchDays, s.ReturnPolicy,
         s.ReturnWindowDays, s.ReturnPolicyNote, s.LowStockThreshold, s.EmailCustomerOnStatusUpdateByDefault,
         s.TimeZoneId, s.GuestCheckout, s.UpdatedAtUtc, s.RowVersion);
 }

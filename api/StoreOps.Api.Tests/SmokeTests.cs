@@ -37,12 +37,30 @@ public class SmokeTests(ApiFixture api) : IClassFixture<ApiFixture>
     {
         var client = await api.CreateCustomerClientAsync();
 
-        var response = await client.PostAsJsonAsync("/api/cart/items", new { productId = "seven" }, TestContext.Current.CancellationToken);
+        var response = await client.PostAsJsonAsync("/api/cart/items", new { variantId = "seven" }, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("\"$.productId\"", body);
+        Assert.Contains("\"$.variantId\"", body);
         Assert.DoesNotContain("StoreOps", body);
+    }
+
+    [Fact]
+    public async Task Production_names_the_settings_it_is_missing_instead_of_starting()
+    {
+        await using var production = api.Factory.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
+        await using var complete = production.WithWebHostBuilder(builder => builder
+            .UseSetting("Site:PublicUrl", "https://store.example")
+            .UseSetting("Email:Host", "smtp.example")
+            .UseSetting("Email:FromAddress", "orders@store.example")
+            .UseSetting("ForwardedHeaders:KnownNetworks:0", "127.0.0.1/32"));
+
+        var error = Assert.ThrowsAny<Exception>(() => production.CreateClient());
+        var response = await complete.CreateClient().GetAsync("/health", TestContext.Current.CancellationToken);
+
+        // The tests set the others
+        Assert.Contains("without Site:PublicUrl, Email:Host, Email:FromAddress, ForwardedHeaders:KnownNetworks.", error.ToString());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

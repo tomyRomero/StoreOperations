@@ -34,6 +34,6 @@ public sealed class SqlServerFixture : IAsyncLifetime
     public string NewDatabase() =>
         new SqlConnectionStringBuilder(_container.GetConnectionString())
         {
-            InitialCatalog = $"Palettehub_Test_{Guid.NewGuid():N}",
+            InitialCatalog = $"StoreOps_Test_{Guid.NewGuid():N}",
         }.ConnectionString;
 }

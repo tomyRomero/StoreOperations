@@ -10,7 +10,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<int>, int>(options), IDataProtectionKeyContext
 {
     public DbSet<Category> Categories => Set<Category>();
+    public DbSet<CategoryFact> CategoryFacts => Set<CategoryFact>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<ProductOption> ProductOptions => Set<ProductOption>();
+    public DbSet<ProductOptionValue> ProductOptionValues => Set<ProductOptionValue>();
+    public DbSet<ProductVariantValue> ProductVariantValues => Set<ProductVariantValue>();
+    public DbSet<ProductPhoto> ProductPhotos => Set<ProductPhoto>();
+    public DbSet<ProductFact> ProductFacts => Set<ProductFact>();
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<Checkout> Checkouts => Set<Checkout>();
@@ -22,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ActivityLogEntry> ActivityLog => Set<ActivityLogEntry>();
     public DbSet<NewsletterSubscriber> NewsletterSubscribers => Set<NewsletterSubscriber>();
     public DbSet<EmailOutboxMessage> EmailOutbox => Set<EmailOutboxMessage>();
+    public DbSet<LoginAttemptCount> LoginAttemptCounts => Set<LoginAttemptCount>();
 
     // The keys that encrypt the sign-in cookie (ASP.NET Core Data Protection)
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();

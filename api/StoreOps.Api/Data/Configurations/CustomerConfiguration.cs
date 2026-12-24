@@ -30,13 +30,13 @@ public class CartItemConfiguration : IEntityTypeConfiguration<CartItem>
 {
     public void Configure(EntityTypeBuilder<CartItem> item)
     {
-        // "One line per product per cart" is enforced by the key itself
-        item.HasKey(i => new { i.UserId, i.ProductId });
+        // "One line per variant per cart" is enforced by the key itself
+        item.HasKey(i => new { i.UserId, i.VariantId });
         item.Property(i => i.AddedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
 
-        // Cart lines are disposable, so they go when the user or product goes
+        // Cart lines are disposable, so they go when the user or variant goes
         item.HasOne(i => i.User).WithMany().HasForeignKey(i => i.UserId).OnDelete(DeleteBehavior.Cascade);
-        item.HasOne(i => i.Product).WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Cascade);
+        item.HasOne(i => i.Variant).WithMany().HasForeignKey(i => i.VariantId).OnDelete(DeleteBehavior.Cascade);
 
         item.ToTable(t => t.HasCheckConstraint("CK_CartItems_Quantity", "[Quantity] > 0"));
     }

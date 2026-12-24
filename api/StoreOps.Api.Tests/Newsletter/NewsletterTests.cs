@@ -113,19 +113,42 @@ public class NewsletterTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.True(await db.ActivityLog.AnyAsync(e => e.Action == ActivityAction.NewsletterSent && e.DetailsJson!.Contains(subject), Ct));
     }
 
+    // Two presses, two tabs, or a second try after the first answer got lost
     [Fact]
-    public async Task A_test_send_goes_only_to_the_admin()
+    public async Task The_same_newsletter_sent_twice_at_once_goes_out_once()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var subscriber = NewEmail();
+        await SubscribeAsync(subscriber);
+        var subject = $"Autumn palette {Guid.NewGuid():N}";
+
+        Task<HttpResponseMessage> SendAsync(string body) => admin.PostAsJsonAsync("/api/admin/newsletter/send", new { subject, body }, Ct);
+        var responses = await Task.WhenAll(SendAsync("New earth pigments are in, while they last."), SendAsync("New earth pigments are in, while they last."));
+        var corrected = await SendAsync("New earth pigments are in, umber and ochre.");
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        var refused = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal("NEWSLETTER_ALREADY_SENT", (await BodyOf(refused)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, corrected.StatusCode);
+        await using var db = api.CreateContext();
+        Assert.Equal(2, await db.EmailOutbox.CountAsync(m => m.ToAddress == subscriber && m.Subject == subject, Ct));
+    }
+
+    [Fact]
+    public async Task A_test_send_goes_only_to_the_admin_and_can_be_repeated()
     {
         var admin = await api.CreateAdminClientAsync();
         var adminEmail = (await admin.GetFromJsonAsync<JsonElement>("/api/auth/me", Ct)).GetProperty("email").GetString();
+        var newsletter = new { subject = "Autumn palette", body = "New earth pigments are in, while they last." };
 
-        var response = await admin.PostAsJsonAsync("/api/admin/newsletter/send-test",
-            new { subject = "Autumn palette", body = "New earth pigments are in, while they last." }, Ct);
+        var response = await admin.PostAsJsonAsync("/api/admin/newsletter/send-test", newsletter, Ct);
+        await admin.PostAsJsonAsync("/api/admin/newsletter/send-test", newsletter, Ct);
 
         Assert.Equal(1, (await BodyOf(response)).GetProperty("recipients").GetInt32());
         await using var db = api.CreateContext();
-        var test = await db.EmailOutbox.SingleAsync(m => m.ToAddress == adminEmail && m.Kind == EmailKind.Newsletter, Ct);
-        Assert.Equal("[Test] Autumn palette", test.Subject);
+        var tests = await db.EmailOutbox.Where(m => m.ToAddress == adminEmail && m.Kind == EmailKind.Newsletter).ToListAsync(Ct);
+        Assert.Equal(2, tests.Count);
+        Assert.All(tests, test => Assert.Equal("[Test] Autumn palette", test.Subject));
     }
 
     [Fact]

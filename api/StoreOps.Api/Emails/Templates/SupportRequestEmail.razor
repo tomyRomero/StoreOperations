@@ -1,13 +1,10 @@
-<EmailLayout StoreName="@Model.StoreName">
-    <div style="font-size:20px;font-weight:bold;text-align:center;">New message from the contact form</div>
-    <p style="text-align:center;color:#444444;">
-        From @Model.Name (<a href="mailto:@Model.Email" style="color:#222222;">@Model.Email</a>).
+<EmailLayout StoreName="@Model.StoreName" Title="New message from the contact form">
+    <p style="@EmailStyles.Text">
+        From @Model.Name (<a href="mailto:@Model.Email" style="@EmailStyles.Link">@Model.Email</a>).
         Reply to this email to answer them.
     </p>
-    <div style="margin-top:20px;border-top:1px solid #e6e6e6;padding-top:16px;">
-        <div style="font-weight:bold;">@Model.Subject</div>
-        <p style="color:#444444;white-space:pre-line;">@Model.Message</p>
-    </div>
+    <h2 style="@(EmailStyles.Subheading)padding-top:30px;">@Model.Subject</h2>
+    <p style="margin:6px 0 0;color:#3f3f46;white-space:pre-line;">@Model.Message</p>
 </EmailLayout>
 
 @code {

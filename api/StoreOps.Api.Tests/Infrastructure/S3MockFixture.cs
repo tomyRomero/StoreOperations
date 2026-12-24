@@ -10,7 +10,7 @@ namespace StoreOps.Api.Tests.Infrastructure;
 // so image code is tested against a real S3 API, not a fake.
 public sealed class S3MockFixture : IAsyncLifetime
 {
-    public const string Bucket = "palettehub-test";
+    public const string Bucket = "storeops-test";
     private const int Port = 9090;
 
     private readonly IContainer _container = new ContainerBuilder("adobe/s3mock:5.2.3")

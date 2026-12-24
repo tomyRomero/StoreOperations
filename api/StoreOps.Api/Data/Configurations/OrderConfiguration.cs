@@ -30,6 +30,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         order.HasIndex(o => o.AccessToken).IsUnique().HasFilter("[AccessToken] IS NOT NULL").HasDatabaseName("UX_Orders_AccessToken");
         // Exactly one order per payment: the webhook's idempotency guarantee
         order.HasIndex(o => o.StripePaymentIntentId).IsUnique().HasDatabaseName("UX_Orders_StripePaymentIntentId");
+        // The recovery job's query. Finished orders fall out of the filter, so the index stays tiny.
+        order.HasIndex(o => o.Id).HasFilter("[StripePending] = 1").HasDatabaseName("IX_Orders_StripePending");
         // A customer's orders, newest first
         order.HasIndex(o => new { o.UserId, o.PlacedAtUtc }).HasDatabaseName("IX_Orders_UserId_PlacedAtUtc");
         // The admin status filter, the "to ship" count and the orders-by-status chart
@@ -56,11 +58,11 @@ public class OrderLineConfiguration : IEntityTypeConfiguration<OrderLine>
 {
     public void Configure(EntityTypeBuilder<OrderLine> line)
     {
-        line.HasKey(l => new { l.OrderId, l.ProductId });
+        line.HasKey(l => new { l.OrderId, l.VariantId });
         line.MapLineSnapshot();
 
-        // Restrict: products that have sold are archived, never deleted
-        line.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Restrict);
+        // Restrict: what has sold is archived, never deleted
+        line.HasOne(l => l.Variant).WithMany().HasForeignKey(l => l.VariantId).OnDelete(DeleteBehavior.Restrict);
 
         line.ToTable(t => t.HasLineChecks("OrderLines"));
     }

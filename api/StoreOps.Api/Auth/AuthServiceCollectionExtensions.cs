@@ -89,9 +89,8 @@ public static class AuthServiceCollectionExtensions
             .SetApplicationName("StoreOps.Api")
             .PersistKeysToDbContext<AppDbContext>();
 
-        services.AddDistributedMemoryCache();
         services.Configure<LoginThrottleOptions>(configuration.GetSection("Auth:LoginThrottle"));
-        services.AddSingleton<LoginThrottle>();
+        services.AddScoped<LoginThrottle>();
         services.AddScoped<AuthService>();
 
         return services;

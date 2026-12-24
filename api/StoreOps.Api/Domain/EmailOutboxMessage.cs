@@ -16,6 +16,9 @@ public class EmailOutboxMessage : ICreatedAt
     public string? ReplyToAddress { get; set; }
     // A newsletter's one-click unsubscribe link, sent as the List-Unsubscribe header mail apps show
     public string? UnsubscribeUrl { get; set; }
+    // SHA-256 of a newsletter's subject and text, so nobody gets the same one twice. Null for a test and for
+    // every other email.
+    public string? NewsletterHash { get; set; }
 
     public EmailStatus Status { get; set; } = EmailStatus.Pending;
     public byte Attempts { get; set; }

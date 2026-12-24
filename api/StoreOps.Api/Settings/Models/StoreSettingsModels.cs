@@ -5,21 +5,28 @@ namespace StoreOps.Api.Settings.Models;
 
 // What the storefront shows: the footer, the cart's free-shipping note, the returns page and "Only 3 left",
 // and its look and words. Order dates are shown in the store's time zone, the same calendar day the admin
-// pages use. GuestCheckout says whether checkout asks for an account.
+// pages use. GuestCheckout says whether checkout asks for an account. DispatchDays is how many days until an
+// order leaves, 0 for the same day; null says nothing about it. Demo is null in every store but the public demo.
 public sealed record PublicStoreSettingsResponse(
     string StoreName,
     string? SupportEmail,
     int ShippingFlatRateCents,
     int? FreeShippingThresholdCents,
+    short? DispatchDays,
     ReturnPolicy ReturnPolicy,
     short? ReturnWindowDays,
     string? ReturnPolicyNote,
     int LowStockThreshold,
     string TimeZoneId,
     bool GuestCheckout,
-    StorefrontResponse Storefront);
+    StorefrontResponse Storefront,
+    DemoResponse? Demo);
 
-// Empty text is null, and the storefront fills it from the store's name
+// The made-up shopper who every guest of the demo buys as
+public sealed record DemoResponse(string ShopperEmail, PostalAddress ShopperAddress);
+
+// Empty text is null, and the storefront fills it from the store's name. Each of the home page's photos is null
+// until it's set. UnderPriceCents is the price its UnderPrice row stays under; null leaves the row out.
 public sealed record StorefrontResponse(
     StorefrontTheme Theme,
     string? Tagline,
@@ -32,7 +39,12 @@ public sealed record StorefrontResponse(
     string? HeroHighlight,
     string? HeroText,
     string? HeroButtonLabel,
+    string? HeroImageUrl,
+    string? HeroImageDarkUrl,
+    string? HeroTallImageUrl,
+    string? HeroTallImageDarkUrl,
     IReadOnlyList<HomeSection> HomeSections,
+    int? UnderPriceCents,
     string? AboutText,
     string? ContactPhone,
     string? ContactAddress,
@@ -44,6 +56,10 @@ public sealed record SocialLinks(string? Instagram, string? TikTok, string? Pint
 public sealed record StorefrontSettingsResponse(
     string StoreName,
     string? LogoImageKey,
+    string? HeroImageKey,
+    string? HeroImageDarkKey,
+    string? HeroTallImageKey,
+    string? HeroTallImageDarkKey,
     StorefrontResponse Storefront,
     DateTime UpdatedAtUtc,
     byte[] RowVersion);
@@ -66,7 +82,7 @@ public sealed record UpdateStorefrontRequest
     [StringLength(300)]
     public string? LogoImageKey { get; init; }
 
-    [RegularExpression("^#[0-9A-Fa-f]{6}$", ErrorMessage = "Use a color such as #5B3FD9.")]
+    [StringLength(7), RegularExpression("^#[0-9A-Fa-f]{6}$", ErrorMessage = "Use a color such as #5B3FD9.")]
     public string? AccentColor { get; init; }
 
     [Required, StringLength(40)]
@@ -87,9 +103,27 @@ public sealed record UpdateStorefrontRequest
     [StringLength(40)]
     public string? HeroButtonLabel { get; init; }
 
+    // The photo at the top of the home page, from POST /api/admin/images: a wide one, a tall one for phones,
+    // and each again for dark pages
+    [StringLength(300)]
+    public string? HeroImageKey { get; init; }
+
+    [StringLength(300)]
+    public string? HeroImageDarkKey { get; init; }
+
+    [StringLength(300)]
+    public string? HeroTallImageKey { get; init; }
+
+    [StringLength(300)]
+    public string? HeroTallImageDarkKey { get; init; }
+
     // In order; a row that's left out is hidden
-    [Required, MaxLength(4)]
+    [Required, MaxLength(5)]
     public List<HomeSection> HomeSections { get; init; } = [];
+
+    // Null leaves the UnderPrice row out
+    [Range(1, 10_000_000)]
+    public int? UnderPriceCents { get; init; }
 
     [StringLength(4000)]
     public string? AboutText { get; init; }
@@ -123,6 +157,7 @@ public sealed record StoreSettingsResponse(
     string? SupportEmail,
     int ShippingFlatRateCents,
     int? FreeShippingThresholdCents,
+    short? DispatchDays,
     ReturnPolicy ReturnPolicy,
     short? ReturnWindowDays,
     string? ReturnPolicyNote,
@@ -147,6 +182,10 @@ public sealed record UpdateStoreSettingsRequest
     // Null turns free shipping off
     [Range(1, 10_000_000)]
     public int? FreeShippingThresholdCents { get; init; }
+
+    // How many days until an order leaves, 0 for the same day. Null says nothing about it.
+    [Range(0, 30)]
+    public short? DispatchDays { get; init; }
 
     public required ReturnPolicy ReturnPolicy { get; init; }
 

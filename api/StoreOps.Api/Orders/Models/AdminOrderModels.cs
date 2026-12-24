@@ -15,36 +15,49 @@ public enum AdminOrderSort
 public sealed record AdminOrderQuery(
     string? Search, OrderStatus? Status, int? CustomerId, AdminOrderSort Sort, int Page, int PageSize);
 
+// How many orders have a status
+public sealed record StatusCount(OrderStatus Status, int Count);
+
+public sealed record OrderPhotoResponse(string ImageUrl, bool IsCutOut);
+
 // NextStatuses lets the list's bulk bar say which selected orders a change applies to (and what it
-// refunds) before anything is sent. A guest's order is named after its recipient.
+// refunds) before anything is sent: an order that's disputed isn't refunded. An order is named after its recipient:
+// an account has only a username. Photos are of its first few lines, out of LineCount.
 public sealed record AdminOrderSummaryResponse(
     string OrderNumber,
     OrderStatus Status,
     IReadOnlyList<OrderStatus> NextStatuses,
     DateTime PlacedAtUtc,
     string CustomerName,
-    string CustomerEmail,
-    bool IsGuest,
     int ItemCount,
-    int TotalCents);
+    int LineCount,
+    IReadOnlyList<OrderPhotoResponse> Photos,
+    int TotalCents,
+    int RefundedCents,
+    int DisputedCents,
+    byte[] RowVersion);
 
 // ChangedBy is the admin's username, or null for the system (the webhook placing the order)
 public sealed record AdminOrderStepResponse(OrderStatus Status, DateTime ChangedAtUtc, string? Note, string? ChangedBy);
 
-// CustomerId is null for a guest's order, which is named after its recipient
+// CustomerId and Username are null for a guest's order. RefundPending means Stripe
+// hasn't made the refund yet; it's tried again until it does.
 public sealed record AdminOrderResponse(
     string OrderNumber,
     OrderStatus Status,
     IReadOnlyList<OrderStatus> NextStatuses,
     DateTime PlacedAtUtc,
     int? CustomerId,
-    string CustomerName,
+    string? Username,
     string CustomerEmail,
     IReadOnlyList<OrderLineResponse> Lines,
     int SubtotalCents,
     int ShippingCents,
     int TaxCents,
     int TotalCents,
+    int RefundedCents,
+    bool RefundPending,
+    int DisputedCents,
     PostalAddress ShipTo,
     Carrier? Carrier,
     string? TrackingNumber,
@@ -61,7 +74,7 @@ public sealed record UpdateOrderRequest
 
     public Carrier? Carrier { get; init; }
 
-    [StringLength(100)]
+    [StringLength(50)]
     public string? TrackingNumber { get; init; }
 
     public DateOnly? EstimatedDeliveryDate { get; init; }
@@ -81,11 +94,21 @@ public sealed record UpdateOrderRequest
     public byte[] RowVersion { get; init; } = [];
 }
 
+// An order as the list showed it, so one that has changed since is left alone
+public sealed record OpenedOrder
+{
+    [Required, StringLength(20)]
+    public string OrderNumber { get; init; } = "";
+
+    [Required, MinLength(8), MaxLength(8)]
+    public byte[] RowVersion { get; init; } = [];
+}
+
 // An orders table's bulk bar: mark shipped, mark delivered, cancel
 public sealed record BulkOrderStatusRequest
 {
     [Required, MinLength(1), MaxLength(100)]
-    public string[] OrderNumbers { get; init; } = [];
+    public OpenedOrder[] Orders { get; init; } = [];
 
     public required OrderStatus Status { get; init; }
 

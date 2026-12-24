@@ -30,7 +30,7 @@ public sealed class AdminCategoriesController(CategoryAdminService categories) :
 
     [HttpPut("{id:int}")]
     [ProducesResponseType<AdminCategoryResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Update(int id, CategoryRequest request, CancellationToken ct)
+    public async Task<IActionResult> Update(int id, UpdateCategoryRequest request, CancellationToken ct)
     {
         var (category, error) = await categories.UpdateAsync(id, request, AdminId, ct);
         return error is not null ? this.ErrorResponse(error) : Ok(category);

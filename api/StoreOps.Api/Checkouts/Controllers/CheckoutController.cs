@@ -17,6 +17,7 @@ public sealed class CheckoutController(CheckoutService checkout, IHostEnvironmen
     // Starts checkout, or refreshes it after the cart or address changed
     [HttpPost]
     [Authorize(Policy = Policies.Shopper)]
+    [EnableRateLimiting(RateLimitPolicies.Checkout)]
     [ProducesResponseType<CheckoutResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Start(StartCheckoutRequest request, CancellationToken ct)
     {
@@ -27,7 +28,7 @@ public sealed class CheckoutController(CheckoutService checkout, IHostEnvironmen
     // The same for a guest. Their cookie keeps the checkout theirs, so starting again updates it.
     [HttpPost("guest")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitPolicies.GuestCheckout)]
+    [EnableRateLimiting(RateLimitPolicies.Checkout)]
     [ProducesResponseType<CheckoutResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> StartAsGuest(GuestCheckoutRequest request, CancellationToken ct)
     {

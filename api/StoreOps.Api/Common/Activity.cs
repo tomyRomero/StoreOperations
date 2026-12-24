@@ -16,7 +16,7 @@ public static class Activity
     // still reads correctly after the product or category changes again. EntityId is null for an
     // action on many at once, such as removing subscribers.
     public static ActivityLogEntry Entry(
-        ActivityAction action, ActivityEntity entity, int? entityId, int actorUserId, object details, TimeProvider clock)
+        ActivityAction action, ActivityEntity entity, int? entityId, int? actorUserId, object details, TimeProvider clock)
     {
         return new ActivityLogEntry
         {

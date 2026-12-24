@@ -20,16 +20,16 @@ public sealed class CartController(CartService cart) : ControllerBase
     [HttpPost("items")]
     [ProducesResponseType<CartResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Add(AddToCartRequest request, CancellationToken ct) =>
-        Respond(await cart.AddAsync(User.GetUserId(), request.ProductId, request.Quantity, ct));
+        Respond(await cart.AddAsync(User.GetUserId(), request.VariantId, request.Quantity, ct));
 
-    [HttpPut("items/{productId:int}")]
+    [HttpPut("items/{variantId:int}")]
     [ProducesResponseType<CartResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> SetQuantity(int productId, SetQuantityRequest request, CancellationToken ct) =>
-        Respond(await cart.SetQuantityAsync(User.GetUserId(), productId, request.Quantity, ct));
+    public async Task<IActionResult> SetQuantity(int variantId, SetQuantityRequest request, CancellationToken ct) =>
+        Respond(await cart.SetQuantityAsync(User.GetUserId(), variantId, request.Quantity, ct));
 
-    [HttpDelete("items/{productId:int}")]
-    public async Task<CartResponse> Remove(int productId, CancellationToken ct) =>
-        await cart.RemoveAsync(User.GetUserId(), productId, ct);
+    [HttpDelete("items/{variantId:int}")]
+    public async Task<CartResponse> Remove(int variantId, CancellationToken ct) =>
+        await cart.RemoveAsync(User.GetUserId(), variantId, ct);
 
     // Right after sign-in, with the cart the visitor built as a guest
     [HttpPost("merge")]

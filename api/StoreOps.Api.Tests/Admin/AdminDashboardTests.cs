@@ -28,9 +28,8 @@ public class AdminDashboardTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(
             (int)Math.Round((double)Kpi(after, "revenueCents") / Kpi(after, "orders")),
             Kpi(after, "averageOrderCents"));
-        // Today's point on the revenue chart, and one more cancelled order by status
+        // Today's point on the revenue chart
         Assert.Equal(Today(before).GetProperty("revenueCents").GetInt32() + 3000, Today(after).GetProperty("revenueCents").GetInt32());
-        Assert.Equal(StatusCount(before, "cancelled") + 1, StatusCount(after, "cancelled"));
     }
 
     [Fact]
@@ -53,51 +52,32 @@ public class AdminDashboardTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(7, days.Count);
         Assert.Equal(DateOnly.Parse(after.GetProperty("first").GetString()!, CultureInfo.InvariantCulture), days[0]);
         Assert.Equal(DateOnly.Parse(after.GetProperty("last").GetString()!, CultureInfo.InvariantCulture), days[^1]);
-    }
-
-    [Fact]
-    public async Task Orders_to_ship_are_the_pending_ones()
-    {
-        var admin = await api.CreateAdminClientAsync();
-        var before = await DashboardAsync(admin);
-        var number = await PlacedOrderAsync();
-        var waiting = await DashboardAsync(admin);
-
-        await ChangeStatusAsync(admin, number, "shipped");
-
-        Assert.Equal(Kpi(before, "toShip") + 1, Kpi(waiting, "toShip"));
-        Assert.Equal(Kpi(before, "toShip"), Kpi(await DashboardAsync(admin), "toShip"));
-    }
-
-    [Fact]
-    public async Task Low_stock_lists_products_on_sale_at_or_under_the_threshold()
-    {
-        var admin = await api.CreateAdminClientAsync();
-        var before = await DashboardAsync(admin);
-        var low = await api.AddProductAsync(stock: 2);
-        var archived = await api.AddProductAsync(stock: 1, archived: true);
-        await api.AddProductAsync(stock: 50);
-
-        var after = await DashboardAsync(admin);
-
-        Assert.Equal(Kpi(before, "lowStock") + 1, Kpi(after, "lowStock"));
-        var listed = after.GetProperty("lowStockProducts").EnumerateArray().ToList();
-        Assert.Contains(listed, p => p.GetProperty("productId").GetInt32() == low && p.GetProperty("stock").GetInt32() == 2);
-        Assert.DoesNotContain(listed, p => p.GetProperty("productId").GetInt32() == archived);
+        // Beside the day a week later, three days ago
+        Assert.Equal(
+            before.GetProperty("revenueByDay")[3].GetProperty("previousRevenueCents").GetInt32() + 2500,
+            after.GetProperty("revenueByDay")[3].GetProperty("previousRevenueCents").GetInt32());
     }
 
     [Fact]
     public async Task The_best_seller_by_quantity_comes_first()
     {
         var admin = await api.CreateAdminClientAsync();
-        var sale = await api.PaidCheckoutAsync(priceCents: 800, quantity: 7, stock: 20);
-        await api.WebhookArrivesAsync(sale);
+        var sweater = await api.AddSweaterAsync();
+        var customer = await api.CreateCustomerClientAsync();
+        await customer.PostAsJsonAsync("/api/cart/items", new { variantId = sweater.Medium, quantity = 4 }, Ct);
+        await customer.PostAsJsonAsync("/api/cart/items", new { variantId = sweater.Large, quantity = 3 }, Ct);
+        await api.WebhookArrivesAsync(await api.PayForCartAsync(customer, sweater.Medium));
 
         var top = (await DashboardAsync(admin)).GetProperty("topProducts")[0];
 
-        Assert.Equal(sale.ProductId, top.GetProperty("productId").GetInt32());
+        // Both sizes count as the one sweater
+        Assert.Equal(sweater.Id, top.GetProperty("productId").GetInt32());
         Assert.Equal(7, top.GetProperty("quantity").GetInt32());
-        Assert.Equal(5600, top.GetProperty("revenueCents").GetInt32());
+        Assert.Equal(4 * 4000 + 3 * 4500, top.GetProperty("revenueCents").GetInt32());
+        // The same number as in the products list
+        var list = await admin.GetFromJsonAsync<JsonElement>("/api/admin/products?sort=sold_desc", Ct);
+        Assert.Equal(sweater.Id, list.GetProperty("items")[0].GetProperty("id").GetInt32());
+        Assert.Equal(7, list.GetProperty("items")[0].GetProperty("soldIn30Days").GetInt32());
     }
 
     [Fact]
@@ -145,22 +125,13 @@ public class AdminDashboardTests(ApiFixture api) : IClassFixture<ApiFixture>
     private static Task<JsonElement> DashboardAsync(HttpClient admin, int days = 30) =>
         admin.GetFromJsonAsync<JsonElement>($"/api/admin/dashboard?days={days}", Ct);
 
-    private static int Kpi(JsonElement dashboard, string name)
-    {
-        var kpi = dashboard.GetProperty("kpis").GetProperty(name);
-        return kpi.ValueKind == JsonValueKind.Number ? kpi.GetInt32() : kpi.GetProperty("value").GetInt32();
-    }
+    private static int Kpi(JsonElement dashboard, string name) =>
+        dashboard.GetProperty("kpis").GetProperty(name).GetProperty("value").GetInt32();
 
     private static int Previous(JsonElement dashboard, string name) =>
         dashboard.GetProperty("kpis").GetProperty(name).GetProperty("previous").GetInt32();
 
     private static JsonElement Today(JsonElement dashboard) => dashboard.GetProperty("revenueByDay").EnumerateArray().Last();
-
-    private static int StatusCount(JsonElement dashboard, string status) =>
-        dashboard.GetProperty("ordersByStatus").EnumerateArray()
-            .Where(s => s.GetProperty("status").GetString() == status)
-            .Select(s => s.GetProperty("count").GetInt32())
-            .SingleOrDefault();
 
     // A customer's paid order, placed by Stripe's webhook
     private async Task<string> PlacedOrderAsync(int priceCents = 1000, int quantity = 1)

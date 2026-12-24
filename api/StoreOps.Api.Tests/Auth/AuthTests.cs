@@ -152,6 +152,19 @@ public class AuthTests(ApiFixture api) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Guesses_sent_all_at_once_are_counted_one_by_one()
+    {
+        var email = await RegisterNewAccountAsync();
+
+        var guesses = await Task.WhenAll(Enumerable.Range(0, 10)
+            .Select(_ => LoginAsync(api.Factory.CreateClient(), email, "Wrong-Password-1")));
+
+        // Only five passwords are checked, and the account is locked by the last of them
+        Assert.InRange(guesses.Count(g => g.StatusCode == HttpStatusCode.Unauthorized), 0, 4);
+        Assert.Equal((HttpStatusCode)423, (await LoginAsync(api.Factory.CreateClient(), email, Password)).StatusCode);
+    }
+
+    [Fact]
     public async Task Unknown_emails_lock_the_same_way_so_lockout_reveals_nothing()
     {
         var email = NewEmail();

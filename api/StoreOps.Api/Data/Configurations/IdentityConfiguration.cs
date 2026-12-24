@@ -22,6 +22,15 @@ public class ApplicationUserConfiguration : IEntityTypeConfiguration<Application
     }
 }
 
+public class LoginAttemptCountConfiguration : IEntityTypeConfiguration<LoginAttemptCount>
+{
+    public void Configure(EntityTypeBuilder<LoginAttemptCount> attempts)
+    {
+        attempts.HasKey(a => a.EmailHash);
+        attempts.Property(a => a.EmailHash).HasMaxLength(64).IsFixedLength().IsUnicode(false);
+    }
+}
+
 public class RoleConfiguration : IEntityTypeConfiguration<IdentityRole<int>>
 {
     public void Configure(EntityTypeBuilder<IdentityRole<int>> role)

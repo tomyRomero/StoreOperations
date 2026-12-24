@@ -19,10 +19,14 @@ public sealed class CatalogController(CatalogService catalog) : ControllerBase
 
     // Each option is its own query parameter, so an error names exactly what the client sent.
     // ?categoryId=1&categoryId=2 shows products in either category; search matches product and category names.
-    // The price range is in cents and includes both ends.
+    // ?option=Color:Oat&option=Color:Moss&option=Size:M shows what comes in a medium in either color, and
+    // ?fact=Material:Wool what is made of wool. The price range is in cents and includes both ends. A product
+    // is listed when one of its variants fits the option, price, deal and stock filters together.
     [HttpGet("products")]
     public async Task<Paged<ProductResponse>> Products(
         [FromQuery] int[] categoryId,
+        [FromQuery, MaxLength(50), NameAndValue] string[] option,
+        [FromQuery, MaxLength(50), NameAndValue] string[] fact,
         [FromQuery, StringLength(100)] string? search,
         [FromQuery] bool onDeal,
         [FromQuery] bool inStock,
@@ -33,12 +37,19 @@ public sealed class CatalogController(CatalogService catalog) : ControllerBase
         [FromQuery, Range(1, 50)] int pageSize = 20,
         CancellationToken ct = default) =>
         await catalog.GetProductsAsync(
-            new ProductQuery(categoryId, search, onDeal, inStock, minPriceCents, maxPriceCents, sort, page, pageSize), ct);
+            new ProductQuery(
+                categoryId, option, fact, search, onDeal, inStock, minPriceCents, maxPriceCents, sort, page, pageSize), ct);
+
+    // The options and facts the list can be filtered by, for the products in these categories or in all of them.
+    // Facts are the ones the chosen categories ask for, so without a category there are none.
+    [HttpGet("products/filters")]
+    public async Task<ProductFiltersResponse> Filters([FromQuery] int[] categoryId, CancellationToken ct) =>
+        await catalog.GetFiltersAsync(categoryId, ct);
 
     [HttpGet("products/{id:int}")]
-    [ProducesResponseType<ProductResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProductDetailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ProductResponse>> Product(int id, CancellationToken ct) =>
+    public async Task<ActionResult<ProductDetailResponse>> Product(int id, CancellationToken ct) =>
         await catalog.GetProductAsync(id, ct) is { } product ? product : NotFound();
 
     [HttpGet("products/{id:int}/related")]

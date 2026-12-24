@@ -15,6 +15,8 @@ namespace StoreOps.Api.Emails;
 // in the same transaction as the change that caused it: never lost, never sent for a rolled-back change.
 public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOptions<SiteOptions> site, TimeProvider clock)
 {
+    public const string ContactSubjectPrefix = "Contact form: ";
+
     private string SiteUrl => site.Value.PublicUrl.TrimEnd('/');
 
     public async Task AddWelcomeAsync(string username, string email, CancellationToken ct)
@@ -48,7 +50,8 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
             settings.SupportEmail,
             order.OrderNumber,
             OrderUrl(order),
-            order.Lines.Select(l => new OrderEmailLine(l.ProductName, l.Quantity, l.UnitPriceCents * l.Quantity)).ToList(),
+            order.Lines.Select(l => new OrderEmailLine(
+                l.VariantName == "" ? l.ProductName : $"{l.ProductName} ({l.VariantName})", l.Quantity, l.UnitPriceCents * l.Quantity)).ToList(),
             order.ShipTo,
             order.SubtotalCents,
             order.ShippingCents,
@@ -59,12 +62,12 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
         if (order.Status == OrderStatus.Refunded)
         {
             await AddAsync<OrderRefundedEmail>(EmailKind.OrderRefunded, order.Email,
-                $"We refunded your {settings.StoreName} payment", model, OrderText("We refunded your payment in full.", model));
+                $"We're refunding your {settings.StoreName} payment", model, OrderText("We're refunding your payment in full.", model));
             return;
         }
 
         await AddAsync<OrderConfirmationEmail>(EmailKind.OrderConfirmation, order.Email,
-            $"Order confirmation from {settings.StoreName}", model, OrderText("Thanks for your order!", model));
+            $"Order confirmation from {settings.StoreName}", model, OrderText("Thanks for your order", model));
 
         if (settings.SupportEmail is { } storeInbox)
         {
@@ -90,15 +93,15 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
             Tracking.UrlFor(order.Carrier, order.TrackingNumber),
             order.EstimatedDeliveryDate,
             note,
-            // Cancelling or refunding always refunds the payment in full
-            order.Status is OrderStatus.Cancelled or OrderStatus.Refunded ? order.TotalCents : null);
+            // Cancelling or refunding gives back whatever Stripe hasn't returned yet
+            order.Status is OrderStatus.Cancelled or OrderStatus.Refunded && order.UnrefundedCents > 0 ? order.UnrefundedCents : null);
 
         var text = new StringBuilder()
             .AppendLine($"{model.Headline}: order {order.OrderNumber}.");
         if (note is not null)
             text.AppendLine(note);
-        if (model.RefundedCents is { } refunded)
-            text.AppendLine($"We refunded {Money.Format(refunded)} to your card. It usually shows within 5 to 10 business days.");
+        if (model.RefundCents is { } refund)
+            text.AppendLine($"We're refunding {Money.Format(refund)} to your card. It usually shows within 5 to 10 business days.");
         if (model.TrackingNumber is not null)
             text.AppendLine($"{model.CarrierName ?? "Tracking"} number: {model.TrackingNumber} {model.TrackingUrl}");
         text.AppendLine().AppendLine($"See your order: {model.OrderUrl}");
@@ -130,7 +133,7 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
 
     // One email per subscriber, each with its own unsubscribe link. Returns how many were queued.
     public async Task<int> AddNewsletterAsync(
-        string subject, string body, IReadOnlyList<(string Email, string UnsubscribeToken)> recipients, CancellationToken ct)
+        string subject, string body, IReadOnlyList<(string Email, string UnsubscribeToken)> recipients, string? hash, CancellationToken ct)
     {
         var settings = await SettingsAsync(ct);
         var paragraphs = body.ReplaceLineEndings("\n")
@@ -142,7 +145,7 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
                 settings.StoreName, settings.SupportEmail, subject, paragraphs, SiteUrl, UnsubscribePageUrl(token));
             await AddAsync<NewsletterEmail>(EmailKind.Newsletter, email, subject, model,
                 $"{subject}\n\n{string.Join("\n\n", paragraphs)}\n\nVisit the store: {SiteUrl}\nUnsubscribe: {model.UnsubscribeUrl}\n",
-                unsubscribeUrl: OneClickUnsubscribeUrl(token));
+                unsubscribeUrl: OneClickUnsubscribeUrl(token), newsletterHash: hash);
         }
         return recipients.Count;
     }
@@ -156,7 +159,7 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
             return false;
 
         var model = new SupportRequestEmailModel(settings.StoreName, name, email, subject, message);
-        await AddAsync<SupportRequestEmail>(EmailKind.SupportRequest, storeInbox, $"Contact form: {subject}", model,
+        await AddAsync<SupportRequestEmail>(EmailKind.SupportRequest, storeInbox, ContactSubjectPrefix + subject, model,
             $"From {name} <{email}>. Reply to this email to answer them.\n\n{subject}\n\n{message}\n",
             replyTo: email);
         return true;
@@ -174,7 +177,8 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
     private string OneClickUnsubscribeUrl(string token) => $"{SiteUrl}/api/newsletter/unsubscribe/{token}";
 
     private async Task AddAsync<TTemplate>(
-        EmailKind kind, string to, string subject, object model, string text, string? replyTo = null, string? unsubscribeUrl = null)
+        EmailKind kind, string to, string subject, object model, string text,
+        string? replyTo = null, string? unsubscribeUrl = null, string? newsletterHash = null)
         where TTemplate : IComponent
     {
         db.EmailOutbox.Add(new EmailOutboxMessage
@@ -186,11 +190,14 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
             TextBody = text,
             ReplyToAddress = replyTo,
             UnsubscribeUrl = unsubscribeUrl,
+            NewsletterHash = newsletterHash,
             NextAttemptAtUtc = clock.GetUtcNow().UtcDateTime,
         });
     }
 
     private Task<StoreSettings> SettingsAsync(CancellationToken ct) => db.StoreSettings.AsNoTracking().SingleAsync(ct);
+
+    public static string ShippingText(int cents) => cents == 0 ? "Free" : Money.Format(cents);
 
     // The plain-text part, for mail apps that don't show HTML
     private static string OrderText(string opening, OrderEmailModel model)
@@ -206,14 +213,14 @@ public sealed class StoreEmails(AppDbContext db, EmailRenderer renderer, IOption
             text.AppendLine($"{line.Quantity} x {line.Name}  {Money.Format(line.LineTotalCents)}");
         return text
             .AppendLine()
-            .AppendLine($"Subtotal {Money.Format(model.SubtotalCents)}")
-            .AppendLine($"Shipping {Money.Format(model.ShippingCents)}")
+            .AppendLine($"Items    {Money.Format(model.SubtotalCents)}")
+            .AppendLine($"Shipping {ShippingText(model.ShippingCents)}")
             .AppendLine($"Tax      {Money.Format(model.TaxCents)}")
             .AppendLine($"Total    {Money.Format(model.TotalCents)}")
             .AppendLine()
             .AppendLine($"Ship to: {model.ShipTo.RecipientName}, {model.ShipTo.Line1}, {model.ShipTo.City}")
             .AppendLine()
-            .AppendLine($"View your order: {model.OrderUrl}")
+            .AppendLine($"See your order: {model.OrderUrl}")
             .ToString();
     }
 }

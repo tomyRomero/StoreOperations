@@ -25,7 +25,9 @@ public class AdminStorefrontTests(ApiFixture api) : IClassFixture<ApiFixture>, I
         settings.ProductNoun = "product";
         settings.ProductNounPlural = "products";
         settings.HeroHeadline = null;
+        settings.HeroTallImageDarkKey = null;
         settings.HomeSections = [.. StoreSettings.DefaultHomeSections];
+        settings.UnderPriceCents = null;
         settings.InstagramUrl = null;
         await db.SaveChangesAsync(Ct);
     }
@@ -45,7 +47,9 @@ public class AdminStorefrontTests(ApiFixture api) : IClassFixture<ApiFixture>, I
             s["logoImageKey"] = logo;
             s["accentColor"] = "#1f3bdb";
             s["heroHeadline"] = "Ink for every page.";
-            s["homeSections"] = new JsonArray("new_in", "deals");
+            s["heroTallImageDarkKey"] = logo;
+            s["homeSections"] = new JsonArray("new_in", "under_price", "deals");
+            s["underPriceCents"] = 6000;
             s["instagramUrl"] = "https://www.instagram.com/inkwell";
         });
 
@@ -57,7 +61,10 @@ public class AdminStorefrontTests(ApiFixture api) : IClassFixture<ApiFixture>, I
         Assert.Equal($"/api/images/{logo}", storefront.GetProperty("logoUrl").GetString());
         Assert.Equal("#1F3BDB", storefront.GetProperty("accentColor").GetString());
         Assert.Equal("Ink for every page.", storefront.GetProperty("heroHeadline").GetString());
-        Assert.Equal(["new_in", "deals"], storefront.GetProperty("homeSections").EnumerateArray().Select(s => s.GetString()));
+        Assert.Equal($"/api/images/{logo}", storefront.GetProperty("heroTallImageDarkUrl").GetString());
+        Assert.Equal(JsonValueKind.Null, storefront.GetProperty("heroImageUrl").ValueKind);
+        Assert.Equal(6000, storefront.GetProperty("underPriceCents").GetInt32());
+        Assert.Equal(["new_in", "under_price", "deals"], storefront.GetProperty("homeSections").EnumerateArray().Select(s => s.GetString()));
         Assert.Equal("https://www.instagram.com/inkwell", storefront.GetProperty("social").GetProperty("instagram").GetString());
 
         await using var db = api.CreateContext();
@@ -71,6 +78,7 @@ public class AdminStorefrontTests(ApiFixture api) : IClassFixture<ApiFixture>, I
     [InlineData("instagramUrl", "http://www.instagram.com/inkwell")]
     [InlineData("facebookUrl", "facebook.com/inkwell")]
     [InlineData("logoImageKey", "images/never-uploaded.png")]
+    [InlineData("heroImageDarkKey", "images/never-uploaded.png")]
     [InlineData("storeName", "")]
     [InlineData("accentColor", "violet")]
     [InlineData("productNounPlural", "")]
@@ -119,7 +127,6 @@ public class AdminStorefrontTests(ApiFixture api) : IClassFixture<ApiFixture>, I
         var form = new JsonObject
         {
             ["storeName"] = opened.GetProperty("storeName").GetString(),
-            ["logoImageKey"] = opened.GetProperty("logoImageKey").ValueKind == JsonValueKind.Null ? null : opened.GetProperty("logoImageKey").GetString(),
             ["rowVersion"] = opened.GetProperty("rowVersion").GetString(),
             ["instagramUrl"] = social["instagram"]?.DeepClone(),
             ["tikTokUrl"] = social["tikTok"]?.DeepClone(),
@@ -127,8 +134,10 @@ public class AdminStorefrontTests(ApiFixture api) : IClassFixture<ApiFixture>, I
             ["youTubeUrl"] = social["youTube"]?.DeepClone(),
             ["facebookUrl"] = social["facebook"]?.DeepClone(),
         };
+        foreach (var name in new[] { "logoImageKey", "heroImageKey", "heroImageDarkKey", "heroTallImageKey", "heroTallImageDarkKey" })
+            form[name] = opened.GetProperty(name).GetString();
         foreach (var name in new[] { "theme", "tagline", "description", "accentColor", "productNoun", "productNounPlural", "heroHeadline",
-                     "heroHighlight", "heroText", "heroButtonLabel", "homeSections", "aboutText", "contactPhone", "contactAddress" })
+                     "heroHighlight", "heroText", "heroButtonLabel", "homeSections", "underPriceCents", "aboutText", "contactPhone", "contactAddress" })
             form[name] = storefront[name]?.DeepClone();
         change(form);
         return admin.PutAsJsonAsync("/api/admin/storefront", form, Ct);

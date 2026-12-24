@@ -11,6 +11,10 @@ public static class DbErrors
     public static bool IsUniqueViolation(this DbUpdateException error) =>
         error.InnerException is SqlException { Number: 2601 or 2627 };
 
+    // The same, by the index with this name
+    public static bool IsUniqueViolation(this DbUpdateException error, string index) =>
+        error.IsUniqueViolation() && error.InnerException!.Message.Contains(index);
+
     // A foreign key refused the change, such as deleting a category that still has products (547)
     public static bool IsForeignKeyViolation(this DbUpdateException error) =>
         error.InnerException is SqlException { Number: 547 };

@@ -1,9 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
 using StoreOps.Api.Domain;
 
 namespace StoreOps.Api.Account.Models;
 
-public record AddressRequest
+public record AddressRequest : IValidatableObject
 {
     [Required, StringLength(100)]
     public string RecipientName { get; init; } = "";
@@ -24,8 +25,19 @@ public record AddressRequest
     public string? PostalCode { get; init; }
 
     // ISO 3166-1 alpha-2, the format Stripe uses
-    [Required, RegularExpression("^[A-Za-z]{2}$", ErrorMessage = "Use a two-letter country code, such as US.")]
+    [Required, StringLength(2), RegularExpression("^[A-Za-z]{2}$", ErrorMessage = "Use a two-letter country code, such as US.")]
     public string CountryCode { get; init; } = "";
+
+    // Stripe can't work out the sales tax of a US address without them
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (!CountryCode.Equals("US", StringComparison.OrdinalIgnoreCase))
+            yield break;
+        if (string.IsNullOrWhiteSpace(State))
+            yield return new ValidationResult("Enter a state.", ["state"]);
+        if (!Regex.IsMatch(PostalCode?.Trim() ?? "", "^[0-9]{5}(-[0-9]{4})?$"))
+            yield return new ValidationResult("Enter a 5-digit ZIP code.", ["postalCode"]);
+    }
 
     public PostalAddress ToPostalAddress() => new(
         RecipientName.Trim(), Line1.Trim(), OrNull(Line2), City.Trim(), OrNull(State), OrNull(PostalCode),

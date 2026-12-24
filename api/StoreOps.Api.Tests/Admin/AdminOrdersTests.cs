@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using StoreOps.Api.Common;
 using StoreOps.Api.Domain;
+using StoreOps.Api.Payments;
 using StoreOps.Api.Tests.Infrastructure;
 
 namespace StoreOps.Api.Tests.Admin;
@@ -27,11 +28,25 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
 
         Assert.Equal(new[] { newerNumber, olderNumber }, numbers.Where(n => n == newerNumber || n == olderNumber));
         Assert.Equal(olderNumber, byEmail.GetProperty("orderNumber").GetString());
-        Assert.Equal(older.Email, byEmail.GetProperty("customerEmail").GetString());
         Assert.Equal(newerNumber, byNumber.GetProperty("orderNumber").GetString());
         // A paid order waiting to ship can be shipped, cancelled or refunded
         Assert.Equal(new[] { "shipped", "cancelled", "refunded" },
             byNumber.GetProperty("nextStatuses").EnumerateArray().Select(s => s.GetString()));
+    }
+
+    [Fact]
+    public async Task The_orders_a_search_finds_are_counted_by_status()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var (sale, number) = await PlacedOrderAsync();
+        var counts = $"/api/admin/orders/counts?search={Uri.EscapeDataString(sale.Email)}";
+
+        var waiting = Assert.Single((await admin.GetFromJsonAsync<JsonElement>(counts, Ct)).EnumerateArray());
+        await UpdateAsync(admin, number, await GetAsync(admin, number), "shipped");
+        var shipped = Assert.Single((await admin.GetFromJsonAsync<JsonElement>(counts, Ct)).EnumerateArray());
+
+        Assert.Equal(("pending", 1), (waiting.GetProperty("status").GetString(), waiting.GetProperty("count").GetInt32()));
+        Assert.Equal(("shipped", 1), (shipped.GetProperty("status").GetString(), shipped.GetProperty("count").GetInt32()));
     }
 
     [Theory]
@@ -162,12 +177,12 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
     {
         var admin = await api.CreateAdminClientAsync();
         var (sale, number) = await PlacedOrderAsync(quantity: 2, stock: 5);
-        Assert.Equal(3, await StockOfAsync(sale.ProductId));
+        Assert.Equal(3, await StockOfAsync(sale.VariantId));
 
         var response = await UpdateAsync(admin, number, await GetAsync(admin, number), "cancelled", note: "Cancelled at your request.");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(5, await StockOfAsync(sale.ProductId));
+        Assert.Equal(5, await StockOfAsync(sale.VariantId));
         var theirs = await sale.Customer.GetFromJsonAsync<JsonElement>($"/api/account/orders/{number}", Ct);
         Assert.Equal("Cancelled at your request.", theirs.GetProperty("timeline").EnumerateArray().Last().GetProperty("note").GetString());
     }
@@ -182,7 +197,7 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
         var response = await UpdateAsync(admin, number, shipped, "refunded");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(3, await StockOfAsync(sale.ProductId));
+        Assert.Equal(3, await StockOfAsync(sale.VariantId));
     }
 
     [Fact]
@@ -217,7 +232,7 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
         var order = await GetAsync(admin, number);
         Assert.Equal("cancelled", order.GetProperty("status").GetString());
         Assert.Equal(2, order.GetProperty("timeline").GetArrayLength());
-        Assert.Equal(5, await StockOfAsync(sale.ProductId));
+        Assert.Equal(5, await StockOfAsync(sale.VariantId));
     }
 
     [Fact]
@@ -235,7 +250,7 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
         Assert.Equal(
             new[] { HttpStatusCode.OK, HttpStatusCode.Conflict },
             responses.Select(r => r.StatusCode).Order());
-        Assert.Equal(5, await StockOfAsync(sale.ProductId));
+        Assert.Equal(5, await StockOfAsync(sale.VariantId));
     }
 
     [Fact]
@@ -247,8 +262,9 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
         var (_, cancelled) = await PlacedOrderAsync();
         await UpdateAsync(admin, cancelled, await GetAsync(admin, cancelled), "cancelled");
 
-        var response = await admin.PostAsJsonAsync("/api/admin/orders/bulk-status",
-            new { orderNumbers = new[] { first, second, cancelled, "ZZZZZZZZ" }, status = "shipped" }, Ct);
+        var response = await BulkAsync(admin, "shipped", confirmRefund: false,
+            await GetAsync(admin, first), await GetAsync(admin, second), await GetAsync(admin, cancelled),
+            JsonSerializer.SerializeToElement(new { orderNumber = "ZZZZZZZZ", rowVersion = new byte[8] }));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await BodyOf(response);
@@ -266,14 +282,28 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
         var admin = await api.CreateAdminClientAsync();
         var (sale, number) = await PlacedOrderAsync(quantity: 2, stock: 5);
 
-        var unconfirmed = await BodyOf(await admin.PostAsJsonAsync("/api/admin/orders/bulk-status",
-            new { orderNumbers = new[] { number }, status = "cancelled" }, Ct));
-        await admin.PostAsJsonAsync("/api/admin/orders/bulk-status",
-            new { orderNumbers = new[] { number }, status = "cancelled", confirmRefund = true }, Ct);
+        var opened = await GetAsync(admin, number);
+        var unconfirmed = await BodyOf(await BulkAsync(admin, "cancelled", confirmRefund: false, opened));
+        await BulkAsync(admin, "cancelled", confirmRefund: true, opened);
 
         Assert.Equal("REFUND_NOT_CONFIRMED", unconfirmed.GetProperty("failed")[0].GetProperty("code").GetString());
-        Assert.Equal(5, await StockOfAsync(sale.ProductId));
+        Assert.Equal(5, await StockOfAsync(sale.VariantId));
         Assert.Contains(sale.Intent.Id, api.Payments.Refunds);
+    }
+
+    [Fact]
+    public async Task An_order_that_shipped_since_the_list_was_opened_is_not_cancelled_in_bulk()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var (sale, number) = await PlacedOrderAsync();
+        var listed = Assert.Single(await ListAsync(admin, $"search={number}"));
+        await UpdateAsync(admin, number, await GetAsync(admin, number), "shipped");
+
+        var result = await BodyOf(await BulkAsync(admin, "cancelled", confirmRefund: true, listed));
+
+        Assert.Equal("EDIT_CONFLICT", Assert.Single(result.GetProperty("failed").EnumerateArray()).GetProperty("code").GetString());
+        Assert.DoesNotContain(sale.Intent.Id, api.Payments.Refunds);
+        Assert.Equal("shipped", (await GetAsync(admin, number)).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -309,24 +339,123 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task When_stripe_cannot_refund_nothing_changes_and_trying_again_works()
+    public async Task A_tracking_number_too_long_to_save_is_refused_before_any_money_moves()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var (sale, number) = await PlacedOrderAsync();
+
+        var response = await UpdateAsync(admin, number, await GetAsync(admin, number), "cancelled", trackingNumber: new string('9', 60));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await BodyOf(response)).GetProperty("errors").TryGetProperty("trackingNumber", out _));
+        Assert.DoesNotContain(sale.Intent.Id, api.Payments.Refunds);
+        Assert.Equal("pending", (await GetAsync(admin, number)).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_refund_stripe_could_not_make_goes_out_later_and_only_once()
     {
         var admin = await api.CreateAdminClientAsync();
         var (sale, number) = await PlacedOrderAsync(quantity: 2, stock: 5);
-        api.Payments.FailNextRefund();
+        api.Payments.FailNext(nameof(IPayments.RefundAsync));
 
-        var failed = await UpdateAsync(admin, number, await GetAsync(admin, number), "cancelled");
+        var response = await UpdateAsync(admin, number, await GetAsync(admin, number), "cancelled");
 
-        Assert.Equal(HttpStatusCode.BadGateway, failed.StatusCode);
-        Assert.Equal("REFUND_FAILED", (await BodyOf(failed)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var waiting = await BodyOf(response);
+        Assert.Equal("cancelled", waiting.GetProperty("status").GetString());
+        Assert.True(waiting.GetProperty("refundPending").GetBoolean());
+        Assert.Equal(5, await StockOfAsync(sale.VariantId));
+
+        await api.RecoverPaymentsAsync();
+        await api.RecoverPaymentsAsync();
+
+        var refunded = await GetAsync(admin, number);
+        Assert.False(refunded.GetProperty("refundPending").GetBoolean());
+        Assert.Equal(sale.Intent.AmountCents, refunded.GetProperty("refundedCents").GetInt32());
+        Assert.Single(api.Payments.Refunds, id => id == sale.Intent.Id);
+        Assert.Contains(number, api.Payments.TaxReversedForOrders);
+    }
+
+    [Fact]
+    public async Task A_tax_reversal_that_fails_is_not_told_as_a_failed_refund()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var (sale, number) = await PlacedOrderAsync();
+        api.Payments.FailNext(nameof(IPayments.ReverseTaxAsync));
+
+        var response = await UpdateAsync(admin, number, await GetAsync(admin, number), "refunded");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var refunded = await BodyOf(response);
+        Assert.Equal(sale.Intent.AmountCents, refunded.GetProperty("refundedCents").GetInt32());
+        Assert.False(refunded.GetProperty("refundPending").GetBoolean());
+
+        await api.RecoverPaymentsAsync();
+
+        Assert.Contains(number, api.Payments.TaxReversedForOrders);
+    }
+
+    [Fact]
+    public async Task Refunds_and_disputes_made_outside_the_store_show_on_the_order()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var (sale, number) = await PlacedOrderAsync(priceCents: 5000);
+
+        api.Payments.Return(sale.Intent.Id, refundedCents: 1000);
+        await StripeEvents.SendAsync(api.Factory.CreateClient(), StripeEvents.ChargeRefunded(sale.Intent.Id));
+        var refunded = await GetAsync(admin, number);
+        api.Payments.Return(sale.Intent.Id, refundedCents: 1000, disputedCents: 4000);
+        await StripeEvents.SendAsync(api.Factory.CreateClient(), StripeEvents.DisputeCreated(sale.Intent.Id));
+        var disputed = await GetAsync(admin, number);
+
+        Assert.Equal(1000, refunded.GetProperty("refundedCents").GetInt32());
+        Assert.Equal(1000, (await sale.Customer.GetFromJsonAsync<JsonElement>($"/api/account/orders/{number}", Ct)).GetProperty("refundedCents").GetInt32());
+        Assert.Equal(4000, disputed.GetProperty("disputedCents").GetInt32());
+        Assert.Equal("pending", disputed.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_payment_the_customers_bank_is_handling_is_not_refunded_here()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var (sale, number) = await PlacedOrderAsync();
+        api.Payments.Return(sale.Intent.Id, disputedCents: sale.Intent.AmountCents);
+        await StripeEvents.SendAsync(api.Factory.CreateClient(), StripeEvents.DisputeCreated(sale.Intent.Id));
+
+        var response = await UpdateAsync(admin, number, await GetAsync(admin, number), "cancelled");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("PAYMENT_DISPUTED", (await BodyOf(response)).GetProperty("code").GetString());
         Assert.Equal("pending", (await GetAsync(admin, number)).GetProperty("status").GetString());
-        Assert.Equal(3, await StockOfAsync(sale.ProductId));
+    }
 
-        var retried = await UpdateAsync(admin, number, await GetAsync(admin, number), "cancelled");
+    [Fact]
+    public async Task After_a_partial_refund_the_customer_is_told_only_what_is_still_to_come()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var (sale, number) = await PlacedOrderAsync(priceCents: 5000);
+        api.Payments.Return(sale.Intent.Id, refundedCents: 1000);
+        await StripeEvents.SendAsync(api.Factory.CreateClient(), StripeEvents.ChargeRefunded(sale.Intent.Id));
 
-        Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
-        Assert.Contains(sale.Intent.Id, api.Payments.Refunds);
-        Assert.Equal(5, await StockOfAsync(sale.ProductId));
+        await UpdateAsync(admin, number, await GetAsync(admin, number), "cancelled", emailCustomer: true);
+
+        var email = Assert.Single(await StatusEmailsToAsync(sale.Email));
+        Assert.Contains($"We're refunding <strong>{Money.Format(sale.Intent.AmountCents - 1000)}</strong> to your card", email.HtmlBody);
+    }
+
+    [Fact]
+    public async Task An_order_stripe_has_no_payment_for_is_not_cancelled()
+    {
+        var admin = await api.CreateAdminClientAsync();
+        var (_, number) = await PlacedOrderAsync();
+        await using (var db = api.CreateContext())
+            await db.Orders.Where(o => o.OrderNumber == number).ExecuteUpdateAsync(s => s.SetProperty(o => o.StripePaymentIntentId, $"pi_demo_{number}"), Ct);
+
+        var response = await UpdateAsync(admin, number, await GetAsync(admin, number), "cancelled");
+
+        Assert.Equal("PAYMENT_UNKNOWN", (await BodyOf(response)).GetProperty("code").GetString());
+        Assert.Equal("pending", (await GetAsync(admin, number)).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -339,8 +468,8 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
         await UpdateAsync(admin, number, shipped, "refunded", emailCustomer: true);
 
         var email = Assert.Single(await StatusEmailsToAsync(sale.Email));
-        Assert.Equal($"Your order was refunded ({number})", email.Subject);
-        Assert.Contains($"We refunded <strong>{Money.Format(shipped.GetProperty("totalCents").GetInt32())}</strong> to your card", email.HtmlBody);
+        Assert.Equal($"Your order is being refunded ({number})", email.Subject);
+        Assert.Contains($"We're refunding <strong>{Money.Format(shipped.GetProperty("totalCents").GetInt32())}</strong> to your card", email.HtmlBody);
     }
 
     [Fact]
@@ -349,8 +478,8 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
         var admin = await api.CreateAdminClientAsync();
         var sale = await api.PaidCheckoutAsync();
         var payload = StripeEvents.PaymentSucceeded(sale.Intent);
-        // The order is saved, but recording its tax fails, so Stripe will send the webhook again later
-        api.Payments.FailNextTaxRecording();
+        // The order is saved, but recording its tax fails, so that's still to do when it's cancelled
+        api.Payments.FailNext(nameof(IPayments.RecordTaxAsync));
         await StripeEvents.SendAsync(api.Factory.CreateClient(), payload);
         await using var db = api.CreateContext();
         var number = await db.Orders.Where(o => o.StripePaymentIntentId == sale.Intent.Id).Select(o => o.OrderNumber).SingleAsync(Ct);
@@ -428,6 +557,15 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
             rowVersion = opened.GetProperty("rowVersion").GetString(),
         }, Ct);
 
+    // The list's bulk bar: these orders, at the versions they were opened at
+    private static Task<HttpResponseMessage> BulkAsync(HttpClient admin, string status, bool confirmRefund, params JsonElement[] opened) =>
+        admin.PostAsJsonAsync("/api/admin/orders/bulk-status", new
+        {
+            orders = opened.Select(o => new { orderNumber = o.GetProperty("orderNumber").GetString(), rowVersion = o.GetProperty("rowVersion").GetString() }),
+            status,
+            confirmRefund,
+        }, Ct);
+
     private static string[] StatusesOf(JsonElement statuses) => statuses.EnumerateArray().Select(s => s.GetString()!).ToArray();
 
     private static Task<JsonElement> BodyOf(HttpResponseMessage response) => response.Content.ReadFromJsonAsync<JsonElement>(Ct);
@@ -444,9 +582,9 @@ public class AdminOrdersTests(ApiFixture api) : IClassFixture<ApiFixture>
         await db.StoreSettings.ExecuteUpdateAsync(s => s.SetProperty(x => x.EmailCustomerOnStatusUpdateByDefault, email), Ct);
     }
 
-    private async Task<int> StockOfAsync(int productId)
+    private async Task<int> StockOfAsync(int variantId)
     {
         await using var db = api.CreateContext();
-        return await db.Products.Where(p => p.Id == productId).Select(p => p.Stock).SingleAsync(Ct);
+        return await db.ProductVariants.Where(v => v.Id == variantId).Select(v => v.Stock).SingleAsync(Ct);
     }
 }

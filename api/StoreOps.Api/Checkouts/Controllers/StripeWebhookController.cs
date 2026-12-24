@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Stripe;
 using StoreOps.Api.Checkouts.Services;
+using StoreOps.Api.Orders.Services;
 using StoreOps.Api.Payments;
 
 namespace StoreOps.Api.Checkouts.Controllers;
@@ -12,7 +13,8 @@ namespace StoreOps.Api.Checkouts.Controllers;
 [ApiController]
 [Route("api/stripe/webhook")]
 [AllowAnonymous]
-public sealed class StripeWebhookController(OrderPlacement placement, IOptions<StripeOptions> stripe) : ControllerBase
+public sealed class StripeWebhookController(
+    OrderPlacement placement, OrderPayments orderPayments, IOptions<StripeOptions> stripe) : ControllerBase
 {
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -39,6 +41,17 @@ public sealed class StripeWebhookController(OrderPlacement placement, IOptions<S
 
         if (stripeEvent.Type == EventTypes.PaymentIntentSucceeded && stripeEvent.Data.Object is PaymentIntent intent)
             await placement.PlaceAsync(intent.Id, checked((int)intent.AmountReceived), ct);
+
+        // Refunds and disputes can also be made outside the store: in Stripe's dashboard, or by the customer's bank
+        var returnedFrom = stripeEvent.Data.Object switch
+        {
+            Charge charge when stripeEvent.Type == EventTypes.ChargeRefunded => charge.PaymentIntentId,
+            Refund refund => refund.PaymentIntentId,
+            Dispute dispute => dispute.PaymentIntentId,
+            _ => null,
+        };
+        if (returnedFrom is not null)
+            await orderPayments.RefreshReturnedAsync(returnedFrom, ct);
 
         // Every other event is acknowledged and ignored, so Stripe stops sending it
         return Ok();

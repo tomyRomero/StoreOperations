@@ -53,4 +53,5 @@ public static class ErrorCodes
     public const string AccountExists = "ACCOUNT_EXISTS";
     public const string InvalidResetLink = "INVALID_RESET_LINK";
     public const string RateLimited = "RATE_LIMITED";
+    public const string Demo = "DEMO";
 }

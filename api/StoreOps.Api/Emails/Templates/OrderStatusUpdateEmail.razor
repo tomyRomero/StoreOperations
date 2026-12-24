@@ -1,37 +1,36 @@
-<EmailLayout StoreName="@Model.StoreName" SupportEmail="@Model.SupportEmail">
-    <div style="font-size:20px;font-weight:bold;text-align:center;">@Model.Headline</div>
-    <p style="text-align:center;color:#444444;">Hello @Model.RecipientName, here's an update on order <strong>@Model.OrderNumber</strong>.</p>
+<EmailLayout StoreName="@Model.StoreName" Title="@Model.Headline" SupportEmail="@Model.SupportEmail">
+    <p style="@EmailStyles.Text">Hello @Model.RecipientName, here's an update on order <strong>@Model.OrderNumber</strong>.</p>
 
     @if (Model.Note is not null)
     {
-        <p style="text-align:center;color:#444444;">@Model.Note</p>
+        <p style="@EmailStyles.Text">@Model.Note</p>
     }
 
-    @if (Model.RefundedCents is { } refunded)
+    @if (Model.RefundCents is { } refund)
     {
-        <p style="text-align:center;color:#444444;">
-            We refunded <strong>@Money.Format(refunded)</strong> to your card. It usually shows within 5 to 10 business days.
+        <p style="@EmailStyles.Text">
+            We're refunding <strong>@Money.Format(refund)</strong> to your card. It usually shows within 5 to 10 business days.
         </p>
     }
 
     @if (Model.TrackingNumber is not null)
     {
-        <div style="margin-top:16px;text-align:center;color:#444444;">
+        <p style="@EmailStyles.Text">
             @(Model.CarrierName ?? "Tracking") number:
             @if (Model.TrackingUrl is not null)
             {
-                <a href="@Model.TrackingUrl" style="color:#222222;">@Model.TrackingNumber</a>
+                <a href="@Model.TrackingUrl" style="@EmailStyles.Link">@Model.TrackingNumber</a>
             }
             else
             {
                 <span>@Model.TrackingNumber</span>
             }
-        </div>
+        </p>
     }
 
     @if (Model.EstimatedDelivery is { } estimate)
     {
-        <div style="margin-top:8px;text-align:center;color:#444444;">Expected by @estimate.ToString("dddd, MMMM d", System.Globalization.CultureInfo.GetCultureInfo("en-US"))</div>
+        <p style="@EmailStyles.Text">Expected by @estimate.ToString("dddd, MMMM d", System.Globalization.CultureInfo.GetCultureInfo("en-US"))</p>
     }
 
     <EmailButton Href="@Model.OrderUrl" Text="See your order" />

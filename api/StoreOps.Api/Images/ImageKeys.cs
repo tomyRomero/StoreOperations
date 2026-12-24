@@ -10,7 +10,7 @@ public static partial class ImageKeys
 
     public static string UrlFor(string key) => $"/api/images/{key}";
 
-    // "images/3f2a...c1.webp" for uploads; "seed/products/oilpaint.jpg" for the demo data
+    // "images/3f2a...c1.webp" for uploads; "seed/products/chair-5b0e91f7.webp" for the demo data
     [GeneratedRegex("^(images|seed)/[a-z0-9/_-]+\\.(jpg|png|webp)$")]
     private static partial Regex Pattern();
 }

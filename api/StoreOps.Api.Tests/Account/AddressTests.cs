@@ -44,6 +44,18 @@ public class AddressTests(ApiFixture api) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task A_us_address_needs_a_state_and_a_zip()
+    {
+        var customer = await api.CreateCustomerClientAsync();
+        var address = new { recipientName = "Grace Hopper", line1 = "1 Navy Yard", city = "Arlington", postalCode = "2220", countryCode = "US" };
+
+        var response = await customer.PostAsJsonAsync("/api/account/addresses", address, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["postalCode", "state"], (await BodyOf(response)).GetProperty("errors").EnumerateObject().Select(e => e.Name).Order());
+    }
+
+    [Fact]
     public async Task Choosing_another_default_leaves_exactly_one()
     {
         var customer = await api.CreateCustomerClientAsync();

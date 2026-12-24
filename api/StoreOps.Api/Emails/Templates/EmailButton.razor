@@ -1,6 +1,12 @@
-<div style="text-align:center;margin-top:24px;">
-    <a href="@Href" style="display:inline-block;padding:12px 22px;background:#222222;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">@Text</a>
-</div>
+@* The storefront's button. The gray edge keeps its shape where a mail app darkens the card but not the button;
+   Outlook ignores the link's padding and takes the cell's own (mso-padding-alt). *@
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px;border-collapse:separate;">
+    <tr>
+        <td style="background:#0c0c12;border:1px solid #6b6b74;border-radius:26px;mso-padding-alt:14px 26px;">
+            <a href="@Href" style="display:inline-block;padding:14px 26px;font-size:16px;line-height:22px;font-weight:600;color:#ffffff;text-decoration:none;">@Text</a>
+        </td>
+    </tr>
+</table>
 
 @code {
     [Parameter, EditorRequired] public string Href { get; set; } = "";

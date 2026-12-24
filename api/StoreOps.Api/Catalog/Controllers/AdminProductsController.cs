@@ -11,7 +11,7 @@ public sealed class AdminProductsController(ProductAdminService products) : Admi
 {
     // Sorted by name. search matches product and category names.
     [HttpGet]
-    public async Task<Paged<AdminProductResponse>> List(
+    public async Task<Paged<AdminProductSummaryResponse>> List(
         [FromQuery, StringLength(100)] string? search,
         [FromQuery] ProductStatus status = ProductStatus.Active,
         [FromQuery] int? categoryId = null,
@@ -21,7 +21,16 @@ public sealed class AdminProductsController(ProductAdminService products) : Admi
         [FromQuery, Range(1, 10_000)] int page = 1,
         [FromQuery, Range(1, 100)] int pageSize = 20,
         CancellationToken ct = default) =>
-        await products.ListAsync(new AdminProductQuery(search, status, categoryId, stock, onDeal, sort, page, pageSize), ct);
+        await products.ListAsync(new AdminProductQuery(new AdminProductFilter(search, categoryId, stock, onDeal), status, sort, page, pageSize), ct);
+
+    [HttpGet("counts")]
+    public async Task<ProductCountsResponse> Counts(
+        [FromQuery, StringLength(100)] string? search,
+        [FromQuery] int? categoryId = null,
+        [FromQuery] StockLevel? stock = null,
+        [FromQuery] bool onDeal = false,
+        CancellationToken ct = default) =>
+        await products.CountAsync(new AdminProductFilter(search, categoryId, stock, onDeal), ct);
 
     [HttpGet("{id:int}")]
     [ProducesResponseType<AdminProductResponse>(StatusCodes.Status200OK)]
@@ -43,17 +52,6 @@ public sealed class AdminProductsController(ProductAdminService products) : Admi
     [ProducesResponseType<AdminProductResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(int id, UpdateProductRequest request, CancellationToken ct) =>
         Respond(await products.UpdateAsync(id, request, AdminId, ct));
-
-    // Starts a deal, or changes the price of the running one
-    [HttpPut("{id:int}/deal")]
-    [ProducesResponseType<AdminProductResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> SetDeal(int id, DealRequest request, CancellationToken ct) =>
-        Respond(await products.SetDealAsync(id, request, AdminId, ct));
-
-    [HttpDelete("{id:int}/deal")]
-    [ProducesResponseType<AdminProductResponse>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> EndDeal(int id, CancellationToken ct) =>
-        Respond(await products.EndDealAsync(id, AdminId, ct));
 
     [HttpPost("{id:int}/archive")]
     [ProducesResponseType<AdminProductResponse>(StatusCodes.Status200OK)]

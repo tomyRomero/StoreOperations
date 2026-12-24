@@ -73,10 +73,10 @@ public sealed class AuthService(
         new PasswordHasher<ApplicationUser>().HashPassword(NobodyUser, Guid.NewGuid().ToString());
 
     // Runs in a fixed order so its timing and answers can't be used to discover accounts:
-    // lockout first (before any database lookup), then the password, then whether the account is disabled.
+    // lockout first (before the account is looked up), then the password, then whether the account is disabled.
     public async Task<LoginResult> LoginAsync(LoginRequest request, CancellationToken ct)
     {
-        if (await throttle.LockedUntilAsync(request.Email, ct) is { } lockedUntil)
+        if (await throttle.CountAttemptAsync(request.Email, ct) is { } lockedUntil)
             return new LoginResult(LoginOutcome.Locked, LockedUntil: lockedUntil);
 
         var user = await users.FindByEmailAsync(request.Email);
@@ -86,7 +86,7 @@ public sealed class AuthService(
 
         if (!passwordMatches)
         {
-            var nowLockedUntil = await throttle.RecordFailureAsync(request.Email, ct);
+            var nowLockedUntil = await throttle.LockedUntilAsync(request.Email, ct);
             // Never log the email: failed sign-ins are often typos of someone's real address
             logger.LogWarning("Failed sign-in attempt. Locked: {Locked}", nowLockedUntil is not null);
             return nowLockedUntil is { } until
@@ -161,7 +161,7 @@ public sealed class AuthService(
         ApplicationUser user, ChangePasswordRequest request, CancellationToken ct)
     {
         var email = user.Email!;
-        if (await throttle.LockedUntilAsync(email, ct) is { } lockedUntil)
+        if (await throttle.CountAttemptAsync(email, ct) is { } lockedUntil)
             return new ChangePasswordResult(ChangePasswordOutcome.Locked, lockedUntil);
 
         // Checks the current password first, then the new one against the rules. Success replaces
@@ -170,7 +170,7 @@ public sealed class AuthService(
 
         if (changed.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch)))
         {
-            var nowLockedUntil = await throttle.RecordFailureAsync(email, ct);
+            var nowLockedUntil = await throttle.LockedUntilAsync(email, ct);
             logger.LogWarning("Wrong current password on a password change. Locked: {Locked}", nowLockedUntil is not null);
             return nowLockedUntil is { } until
                 ? new ChangePasswordResult(ChangePasswordOutcome.Locked, until)
@@ -237,7 +237,7 @@ public sealed class AuthService(
                 ["newPassword"] = reset.Errors.Select(e => e.Description).ToArray(),
             });
 
-        await throttle.EndLockAsync(user.Email!, ct);
+        await throttle.ClearAsync(user.Email!, ct);
         logger.LogInformation("User {UserId} reset their password", user.Id);
         return new ResetPasswordResult(ResetPasswordOutcome.Reset);
     }

@@ -36,14 +36,18 @@ public sealed class OrderHistoryService(AppDbContext db, StoreEmails emails)
                 o.PlacedAtUtc,
                 ItemCount = o.Lines.Sum(l => l.Quantity),
                 o.TotalCents,
-                FirstImageKey = o.Lines.OrderBy(l => l.ProductId).Select(l => l.ImageKey).FirstOrDefault(),
+                First = o.Lines.OrderBy(l => l.VariantId).Select(l => new
+                {
+                    l.ImageKey,
+                    Photo = l.Variant.Product.Photos.Where(f => f.ImageKey == l.ImageKey).Select(f => new { f.Light, f.IsCutOut }).FirstOrDefault(),
+                }).FirstOrDefault(),
             })
             .ToListAsync(ct);
 
         return new Paged<OrderSummaryResponse>(
             items.Select(o => new OrderSummaryResponse(
                 o.OrderNumber, o.Status, o.PlacedAtUtc, o.ItemCount, o.TotalCents,
-                o.FirstImageKey is null ? null : ImageKeys.UrlFor(o.FirstImageKey))).ToList(),
+                o.First is null ? null : ImageKeys.UrlFor(o.First.ImageKey), o.First?.Photo?.Light, o.First?.Photo?.IsCutOut ?? false)).ToList(),
             page, pageSize, totalCount);
     }
 
@@ -93,7 +97,7 @@ public sealed class OrderHistoryService(AppDbContext db, StoreEmails emails)
     private Task<Order?> FindAsync(Expression<Func<Order, bool>> which, CancellationToken ct) =>
         db.Orders
             .AsNoTracking()
-            .Include(o => o.Lines)
+            .Include(o => o.Lines).ThenInclude(l => l.Variant.Product.Photos)
             .Include(o => o.StatusHistory)
             .AsSplitQuery()
             .SingleOrDefaultAsync(which, ct);
@@ -103,13 +107,14 @@ public sealed class OrderHistoryService(AppDbContext db, StoreEmails emails)
         order.Status,
         order.PlacedAtUtc,
         order.Lines
-            .OrderBy(l => l.ProductId)
-            .Select(l => new OrderLineResponse(l.ProductId, l.ProductName, l.UnitPriceCents, l.Quantity, l.LineTotalCents, ImageKeys.UrlFor(l.ImageKey)))
+            .OrderBy(l => l.VariantId)
+            .Select(OrderLineResponse.From)
             .ToList(),
         order.SubtotalCents,
         order.ShippingCents,
         order.TaxCents,
         order.TotalCents,
+        order.RefundedCents,
         order.ShipTo,
         order.Carrier,
         order.TrackingNumber,

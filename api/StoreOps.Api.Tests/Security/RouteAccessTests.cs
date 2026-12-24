@@ -43,6 +43,7 @@ public class RouteAccessTests(ApiFixture api) : IClassFixture<ApiFixture>
             "GET api/store",
             "GET api/categories",
             "GET api/products",
+            "GET api/products/filters",
             "GET api/products/{id:int}",
             "GET api/products/{id:int}/related",
             "GET api/images/{**key}",

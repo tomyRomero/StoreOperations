@@ -13,6 +13,8 @@ public class StoreSettings : IUpdatedAt
     public int ShippingFlatRateCents { get; set; }
     // Null means free shipping is off
     public int? FreeShippingThresholdCents { get; set; }
+    // How many days until an order leaves. 0 is the same day; null says nothing about it.
+    public short? DispatchDays { get; set; }
 
     public ReturnPolicy ReturnPolicy { get; set; }
     // Required unless the policy is NoReturns
@@ -42,12 +44,19 @@ public class StoreSettings : IUpdatedAt
     public string ProductNounPlural { get; set; } = "products";
 
     public string? HeroHeadline { get; set; }
-    // A second headline line, set in the brand gradient
+    // A second line of the headline
     public string? HeroHighlight { get; set; }
     public string? HeroText { get; set; }
     public string? HeroButtonLabel { get; set; }
+    // The photo at the top of the home page: a wide one, a tall one for phones, and each again for dark pages
+    public string? HeroImageKey { get; set; }
+    public string? HeroImageDarkKey { get; set; }
+    public string? HeroTallImageKey { get; set; }
+    public string? HeroTallImageDarkKey { get; set; }
     // The rows under the hero, in order. A row that's left out is hidden.
     public List<HomeSection> HomeSections { get; set; } = [.. DefaultHomeSections];
+    // The price the UnderPrice row stays under. Null leaves the row out.
+    public int? UnderPriceCents { get; set; }
 
     // Paragraphs separated by blank lines
     public string? AboutText { get; set; }
@@ -85,5 +94,6 @@ public enum HomeSection
     Categories,
     Deals,
     NewIn,
+    UnderPrice,
     Newsletter,
 }

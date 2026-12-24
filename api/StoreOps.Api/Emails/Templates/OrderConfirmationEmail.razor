@@ -1,10 +1,9 @@
-<EmailLayout StoreName="@Model.StoreName" SupportEmail="@Model.SupportEmail">
-    <div style="font-size:20px;font-weight:bold;text-align:center;">Thanks for your order!</div>
-    <p style="text-align:center;color:#444444;">
+<EmailLayout StoreName="@Model.StoreName" Title="Thanks for your order" SupportEmail="@Model.SupportEmail">
+    <p style="@EmailStyles.Text">
         Hello @Model.ShipTo.RecipientName, we've received your order and will let you know when it ships.
     </p>
     <OrderSummary Model="Model" />
-    <EmailButton Href="@Model.OrderUrl" Text="View your order" />
+    <EmailButton Href="@Model.OrderUrl" Text="See your order" />
 </EmailLayout>
 
 @code {

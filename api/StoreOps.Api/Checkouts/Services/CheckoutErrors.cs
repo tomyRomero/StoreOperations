@@ -11,10 +11,13 @@ public static class CheckoutErrors
         "Sign in or create an account to check out.");
 
     public static readonly ApiError CartEmpty = new(StatusCodes.Status409Conflict, "CART_EMPTY",
-        "Your cart is empty.");
+        "Your bag is empty.");
 
     public static readonly ApiError CartNotReady = new(StatusCodes.Status409Conflict, "CART_NOT_READY",
-        "Some items in your cart can't be bought right now. Check your cart and try again.");
+        "Some items in your bag can't be bought right now. Check your bag and try again.");
+
+    public static readonly ApiError AddressNotTaxable = new(StatusCodes.Status400BadRequest, "ADDRESS_NOT_TAXABLE",
+        "We couldn't work out the sales tax for this address. Check the street, city, state and ZIP code.");
 
     public static readonly ApiError PaymentInProgress = new(StatusCodes.Status409Conflict, "PAYMENT_IN_PROGRESS",
         "This checkout is already being paid. Wait for the confirmation.");

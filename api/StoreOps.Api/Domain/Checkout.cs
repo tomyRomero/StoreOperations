@@ -1,7 +1,7 @@
 namespace StoreOps.Api.Domain;
 
 // A frozen quote: these items, at these prices, to this address, with this shipping and tax,
-// tied to exactly one Stripe PaymentIntent. The webhook turns it into an order.
+// tied to exactly one Stripe PaymentIntent. Once that is paid it becomes an order.
 public class Checkout : ICreatedAt, IUpdatedAt
 {
     public int Id { get; set; }
@@ -36,11 +36,12 @@ public class Checkout : ICreatedAt, IUpdatedAt
 public class CheckoutLine
 {
     public int CheckoutId { get; set; }
-    public int ProductId { get; set; }
-    public Product Product { get; set; } = null!;
+    public int VariantId { get; set; }
+    public ProductVariant Variant { get; set; } = null!;
 
     // Snapshot of what was quoted
     public required string ProductName { get; set; }
+    public required string VariantName { get; set; }
     public int UnitPriceCents { get; set; }
     public required string ImageKey { get; set; }
     public int Quantity { get; set; }

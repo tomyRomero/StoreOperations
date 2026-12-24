@@ -3,8 +3,8 @@ using MailKit.Security;
 namespace StoreOps.Api.Emails;
 
 // Plain SMTP, so any provider works: Mailpit locally (localhost:1025, no TLS), and live, Resend's
-// relay (smtp.resend.com, user "resend", the API key as password) or any other. Without a Host,
-// emails wait in the outbox until one is set.
+// relay (smtp.resend.com, user "resend", the API key as password) or any other. Production needs a Host
+// to start; anywhere else, emails wait in the outbox until one is set.
 public sealed class EmailOptions
 {
     public string? Host { get; set; }
@@ -17,7 +17,7 @@ public sealed class EmailOptions
     // Empty sends as the store's name from Store settings
     public string? FromName { get; set; }
 
-    // The background sender. Tests switch it off and send when they choose.
+    // The background sender. Off in the demo, and in tests, which send when they choose.
     public bool SendInBackground { get; set; } = true;
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(10);
 
